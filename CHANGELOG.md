@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.21.4 — 2026-11-30
+
+- **Correção: a conta da venda lançava "Cancelamento da tarifa de envio" que o ML não fez.** Na devolução, a Central deduzia os cancelamentos pela diferença entre o reembolso e o líquido do pagamento. Essa diferença sempre inclui o frete de ida, mas o ML nem sempre devolve o frete. Ex.: venda 187517559705, o ML cancelou só a tarifa de venda (+R$ 2,28) e cobrou o frete de ida (R$ 6,95) e a etiqueta de devolução (R$ 9,93): total −R$ 16,88. A Central mostrava −R$ 9,93 no ML e −R$ 21,22 para a MCS; agora mostra −R$ 16,88 e −R$ 28,17.
+- **Estorno real de cada cobrança, pelo Mercado Pago.** Nas vendas com reembolso, a Central lê o pagamento em `api.mercadopago.com/v1/payments/{id}` (com o mesmo token do ML) e usa o `charges_details`, que mostra quanto foi estornado da tarifa de venda e do envio. Esse dado vale mais que qualquer dedução.
+- Sem esse dado, a Central deduz pelo pagamento só o cancelamento da tarifa de venda. O do frete de ida só entra se aparecer no faturamento do ML.
+- **Diagnóstico `/api/admin/ml/estornos`** (só gerente): para as últimas 60 vendas com reembolso (`?max=` até 200), mostra em quantas o ML estornou o frete de ida e em quantas não, com as cobranças de cada uma. Também grava o que achou na conta de cada venda.
+- O arquivo de dados financeiros brutos passa a trazer o pagamento no Mercado Pago.
+
 ## v1.21.3 — 2026-11-30
 
 - **Correção: devoluções apareciam como "Resolvida" no painel antes da conferência.** O Mercado Livre encerra a reclamação quando a devolução começa ou chega, e a Central marcava o caso como resolvido sozinha. Agora, se o caso tem devolução (não cancelada) ainda sem conferência, ele continua no status em que está e ganha uma nota no histórico; a equipe marca como resolvida depois de conferir. Sem devolução, com devolução cancelada ou já conferida, segue como antes.

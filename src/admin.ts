@@ -25,7 +25,7 @@ import {
 } from "./devolucoes.js";
 import { atualizarCustoTiny } from "./custo.js";
 import { periodoDe, reclamacoesDoPeriodo } from "./saude.js";
-import { PENDENCIAS_ML, contaDa, editarConta, sincronizarFaturamento, statusFaturamento, type PendenciaMl } from "./conta.js";
+import { PENDENCIAS_ML, contaDa, diagnosticoEstornos, editarConta, sincronizarFaturamento, statusFaturamento, type PendenciaMl } from "./conta.js";
 
 const uploadsDir = path.join(config.dataDir, "uploads");
 export const admin = express.Router();
@@ -711,6 +711,17 @@ admin.post("/ocorrencias/:protocolo/custo-tiny", soPessoas, semCustosParaEquipe,
   if (!config.tinyToken) return res.status(409).json({ erro: "Integração com o Tiny desligada (falta TINY_TOKEN)." });
   await atualizarCustoTiny(o.id);
   res.json(contaDa(o.id));
+});
+
+// v1.21.4: em quantas vendas com reembolso o ML estornou o frete de ida (lido no Mercado Pago). Só gerente.
+admin.get("/ml/estornos", soGerente, async (req, res) => {
+  try {
+    const r = await diagnosticoEstornos(Math.min(200, Math.max(1, Number(req.query.max) || 60)));
+    registrar("ml_diagnostico_estornos", { usuarioId: (req.ator as { id: number }).id, detalhe: `${r.resumo.vendas} vendas`, req });
+    res.type("application/json").send(JSON.stringify(r, null, 2));
+  } catch (e) {
+    return erroMl(res, e);
+  }
 });
 
 admin.get("/ml/faturamento", soGerenteOuIA, (_req, res) => res.json(statusFaturamento()));

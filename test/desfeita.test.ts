@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { db } from "../src/db.js";
-import { contaDa, gravarLancamentos, situacaoDaVenda } from "../src/conta.js";
+import { contaDa, estornosDoPagamento, gravarLancamentos, situacaoDaVenda } from "../src/conta.js";
 
 let n = 0;
 function caso(conta: Record<string, unknown>, devolucao?: { status: string; conferencia?: string | null }) {
@@ -30,14 +30,20 @@ describe("conta da venda igual ao Recebimento do ML (só dados reais)", () => {
     expect(c).toMatchObject({ cancelamentos: -40.56, tarifaCancelada: null, envioCancelado: null, totalMl: -12.11 });
   });
 
-  it("com o líquido do pagamento (28,45), o ML só tirou o líquido: tarifa e envio cancelados, total R$ 0,00", () => {
+  it("com o líquido do pagamento, deduz só o cancelamento da tarifa de venda; o frete de ida não (v1.21.4)", () => {
     const id = caso({ ...CASO, liquido_centavos: 2845 }, { status: "encerrada" });
-    expect(contaDa(id)).toMatchObject({ cancelamentos: -28.45, tarifaCancelada: 4.66, envioCancelado: 7.45, tarifaCanceladaOrigem: "pagamento", tarifasCanceladas: null, totalMl: 0, resultado: 0 });
+    expect(contaDa(id)).toMatchObject({ cancelamentos: -35.9, tarifaCancelada: 4.66, envioCancelado: null, tarifaCanceladaOrigem: "pagamento", tarifasCanceladas: null, totalMl: -7.45 });
   });
 
-  it("se a diferença não bate com tarifa + envio, mostra numa linha só", () => {
-    const id = caso({ ...CASO, liquido_centavos: 3311 }, { status: "encerrada" });
-    expect(contaDa(id)).toMatchObject({ cancelamentos: -33.11, tarifaCancelada: null, envioCancelado: null, tarifasCanceladas: 7.45, totalMl: -4.66 });
+  it("se o pagamento explica só parte da tarifa, mostra numa linha só", () => {
+    const id = caso({ ...CASO, liquido_centavos: 3856 }, { status: "encerrada" });
+    expect(contaDa(id)).toMatchObject({ cancelamentos: -38.56, tarifaCancelada: null, envioCancelado: null, tarifasCanceladas: 2, totalMl: -10.11 });
+  });
+
+  it("venda 187517559705: igual ao Recebimento devolvido do ML (total −16,88)", () => {
+    const id = caso({ preco_centavos: 1900, tarifa_centavos: 228, frete_ida_centavos: 695, etiqueta_prevista_centavos: 993, reembolso_centavos: 1900,
+      pagamento_status: "refunded", liquido_centavos: 977, custo_produto_centavos: 1129, custo_origem: "tiny" });
+    expect(contaDa(id)).toMatchObject({ cancelamentos: -16.72, tarifaCancelada: 2.28, envioCancelado: null, envios: 16.88, totalMl: -16.88, resultado: -28.17 });
   });
 
   it("reembolso parcial não usa o líquido (só o que o ML informar no faturamento)", () => {
@@ -52,6 +58,23 @@ describe("conta da venda igual ao Recebimento do ML (só dados reais)", () => {
       item(pedidoDe(id), 9200 + id, "CHARGE", "Cancelamento de tarifa do Mercado Envios", 7.45),
     ], "2026-11");
     expect(contaDa(id)).toMatchObject({ tarifaCancelada: 4.66, tarifaCanceladaOrigem: "faturamento", envioCancelado: 7.45, totalMl: 0, outrosCreditos: 0 });
+  });
+
+  it("estorno lido no Mercado Pago vale mais que a dedução: frete de ida estornado aparece (v1.21.4)", () => {
+    const pag = { charges_details: [
+      { name: "meli_fee", type: "fee", accounts: { from: "collector" }, amounts: { original: 4.66, refunded: 4.66 } },
+      { name: "shp_fulfillment", type: "shipping", accounts: { from: "collector" }, amounts: { original: 7.45, refunded: 7.45 } },
+      { name: "financing_fee", type: "fee", accounts: { from: "payer" }, amounts: { original: 3, refunded: 3 } },
+    ] };
+    const est = estornosDoPagamento(pag);
+    expect(est).toEqual({ tarifa: 466, envio: 745, cobrancas: 2 });
+    const id = caso({ ...CASO, liquido_centavos: 2845, estorno_tarifa_pag_centavos: est.tarifa, estorno_envio_pag_centavos: est.envio }, { status: "encerrada" });
+    expect(contaDa(id)).toMatchObject({ tarifaCancelada: 4.66, envioCancelado: 7.45, envioCanceladoOrigem: "pagamento", totalMl: 0 });
+  });
+
+  it("Mercado Pago diz que o frete não foi estornado: só a tarifa", () => {
+    const id = caso({ ...CASO, liquido_centavos: 2845, estorno_tarifa_pag_centavos: 466, estorno_envio_pag_centavos: 0 }, { status: "encerrada" });
+    expect(contaDa(id)).toMatchObject({ tarifaCancelada: 4.66, envioCancelado: null, totalMl: -7.45 });
   });
 
   it("venda normal continua como antes", () => {
@@ -76,8 +99,8 @@ describe("conta da venda igual ao Recebimento do ML (só dados reais)", () => {
       { status: "conferida", conferencia: "ok" });
     db.prepare("UPDATE devolucoes SET frete_centavos = 2490, frete_origem = 'ml', perda_centavos = 1500, outros_centavos = 200, recuperado_centavos = 1000 WHERE ocorrencia_id = ?").run(id);
     const c = contaDa(id);
-    expect(c).toMatchObject({ etiqueta: 24.9, etiquetaOrigem: "devolucao", custoConta: 15, outrosDevolucao: 2, outrosCreditos: 10, totalMl: -24.9 });
-    expect(c.resultado).toBe(Math.round((-24.9 + 10 - 15 - 2) * 100) / 100);
+    expect(c).toMatchObject({ etiqueta: 24.9, etiquetaOrigem: "devolucao", custoConta: 15, outrosDevolucao: 2, outrosCreditos: 10, totalMl: -32.35 });
+    expect(c.resultado).toBe(Math.round((-32.35 + 10 - 15 - 2) * 100) / 100);
   });
 });
 

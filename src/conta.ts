@@ -81,6 +81,25 @@ export function aplicarPagamento(r: ResumoPedido, pagamento: any): ResumoPedido 
   return out;
 }
 
+/** v1.21.4: estornos que o ML fez ao vendedor, lidos do pagamento no Mercado Pago (charges_details): tarifa de venda e
+ *  envio, em centavos. Cada cobrança traz amounts.original e amounts.refunded; só contam as pagas pelo vendedor. */
+export function estornosDoPagamento(pagamento: any): { tarifa: number | null; envio: number | null; cobrancas: number } {
+  const cd: any[] = Array.isArray(pagamento?.charges_details) ? pagamento.charges_details : [];
+  let tarifa: number | null = null, envio: number | null = null, cobrancas = 0;
+  for (const ch of cd) {
+    const de = String(ch?.accounts?.from ?? "collector").toLowerCase();
+    if (de && de !== "collector") continue;
+    const nome = `${ch?.name ?? ""} ${ch?.type ?? ""}`.toLowerCase();
+    const ref = typeof ch?.amounts?.refunded === "number" ? Math.round(ch.amounts.refunded * 100) : 0;
+    if (/ship|envio|frete/.test(nome)) { envio = (envio ?? 0) + ref; cobrancas++; }
+    else if (/fee|tarifa|comis/.test(nome)) { tarifa = (tarifa ?? 0) + ref; cobrancas++; }
+  }
+  return { tarifa, envio, cobrancas };
+}
+
+/** Pagamento no Mercado Pago (a API de pagamentos do ML responde 404; o token do ML vale no Mercado Pago). */
+export const pagamentoMp = (id: string) => ml(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(id)}`);
+
 /** Quanto o vendedor paga de um envio (ida ou volta), em centavos. */
 export function custoDoVendedor(custos: any, vendedor: string): number | null {
   if (!custos || typeof custos !== "object") return null;
@@ -312,6 +331,12 @@ export async function atualizarContaVenda(ocId: number, pedidoMl: any, vendedor:
       catch (e: any) { console.error(`[conta] pagamento ${r.pagamentoIds[0]}: ${e?.message}`); }
     }
     const atual = db.prepare("SELECT * FROM conta_venda WHERE ocorrencia_id = ?").get(ocId) as any | undefined;
+    // v1.21.4: com reembolso, o pagamento no Mercado Pago diz o que o ML estornou de tarifa e de envio
+    let est: { tarifa: number | null; envio: number | null } = { tarifa: null, envio: null };
+    if ((r.reembolso ?? 0) > 0 && r.pagamentoIds.length) {
+      try { est = estornosDoPagamento(await pagamentoMp(r.pagamentoIds[0])); }
+      catch (e: any) { console.error(`[conta] pagamento no Mercado Pago ${r.pagamentoIds[0]}: ${e?.message}`); }
+    }
     // Frete de ida: consulta uma vez (não muda depois de entregue)
     let freteIda: number | null = atual?.frete_ida_centavos ?? null;
     if (freteIda == null && r.envioIdaId) {
@@ -340,7 +365,7 @@ export async function atualizarContaVenda(ocId: number, pedidoMl: any, vendedor:
          envio_ida_id = COALESCE(excluded.envio_ida_id, conta_venda.envio_ida_id),
          ml_atualizado_em = datetime('now')`,
     ).run(ocId, r.preco, r.tarifa, freteIda, med.etiquetaPrevista, r.reembolso, r.liquido, r.pagamentoStatus,
-      r.liberado == null ? null : r.liberado ? 1 : 0, r.liberacaoEm, reputacao, reputacaoOrigem, r.pedidoStatus, r.canceladoEm, null, null, r.envioIdaId);
+      r.liberado == null ? null : r.liberado ? 1 : 0, r.liberacaoEm, reputacao, reputacaoOrigem, r.pedidoStatus, r.canceladoEm, est.tarifa, est.envio, r.envioIdaId);
     db.prepare("UPDATE conta_venda SET ml_erro = NULL WHERE ocorrencia_id = ?").run(ocId);
   } catch (e: any) {
     console.error(`[conta] ocorrência ${ocId}: ${e?.message}`);
@@ -417,18 +442,24 @@ export function contaDa(ocId: number): any | null {
   const ehCancelEnvio = (l: any) => /envio|frete|shipping/i.test(l.descricao) && !/devolu/i.test(l.descricao) && /^\s*(cancelamento|estorno|anula|devolu)/i.test(l.descricao);
   const tarifaFat = creditoDe((l) => ehTarifaDeVenda(l.descricao, l.tipo, l.subtipo));
   const envioFat = creditoDe(ehCancelEnvio);
-  // v1.10.5: no reembolso total, o ML só tira da MCS o líquido que ela recebeu (net_received_amount do pagamento).
-  // A diferença entre o reembolso e o líquido são as tarifas que o ML cancelou (é o que o "Recebimento" mostra).
+  // v1.10.5: no reembolso total, a diferença entre o reembolso e o líquido do pagamento (net_received_amount) mostra
+  // que o ML cancelou tarifas. v1.21.4: essa diferença sempre inclui o frete de ida (ele sai do líquido), mas o ML
+  // nem sempre devolve o frete (ex.: venda 187517559705: cancelou só a tarifa de venda e cobrou o frete de ida).
+  // Então pelo pagamento só se deduz o cancelamento da tarifa de venda; o do envio só entra se o faturamento mostrar.
   const reembolsoTotal = c.pagamento_status === "refunded" && c.preco_centavos > 0 && (c.reembolso_centavos ?? 0) >= c.preco_centavos;
   const tarifasPeloPagamento = reembolsoTotal && c.liquido_centavos != null ? Math.max(0, (c.reembolso_centavos ?? 0) - c.liquido_centavos) : 0;
-  const somaFat = tarifaFat + envioFat;
-  const pagMaior = tarifasPeloPagamento > somaFat;
-  // Quando o pagamento explica mais que o faturamento: se bate exatamente com tarifa + envio, mostra separado; senão, numa linha só
-  const bateTarifaEnvio = pagMaior && tarifasPeloPagamento === (c.tarifa_centavos ?? 0) + (c.frete_ida_centavos ?? 0);
-  const tarifaCancelada = pagMaior ? (bateTarifaEnvio ? c.tarifa_centavos ?? 0 : 0) : tarifaFat;
-  const envioCancelado = pagMaior ? (bateTarifaEnvio ? c.frete_ida_centavos ?? 0 : 0) : envioFat;
-  const tarifasCanceladas = pagMaior && !bateTarifaEnvio ? tarifasPeloPagamento : 0;
-  const origemTarifas = pagMaior ? "pagamento" : "faturamento";
+  const tarifaPeloPagamento = Math.min(tarifasPeloPagamento, c.tarifa_centavos ?? 0);
+  // Melhor dado: o estorno de cada cobrança lido no Mercado Pago (charges_details). Sem ele, a dedução acima.
+  const temMp = c.estorno_tarifa_pag_centavos != null || c.estorno_envio_pag_centavos != null;
+  const tarifaPag = temMp ? c.estorno_tarifa_pag_centavos ?? 0 : tarifaPeloPagamento;
+  const pagMaior = tarifaPag > tarifaFat || (temMp && (c.estorno_envio_pag_centavos ?? 0) > envioFat);
+  // Pagamento cobre a tarifa inteira: linha "Cancelamento da tarifa de venda"; só parte dela: "Tarifas canceladas"
+  const cobreTarifa = temMp || tarifaPag === (c.tarifa_centavos ?? 0);
+  const tarifaCancelada = tarifaPag > tarifaFat ? (cobreTarifa ? tarifaPag : 0) : tarifaFat;
+  const envioCancelado = temMp ? Math.max(envioFat, c.estorno_envio_pag_centavos ?? 0) : envioFat;
+  const tarifasCanceladas = tarifaPag > tarifaFat && !cobreTarifa ? tarifaPag : 0;
+  const envioOrigem = temMp && (c.estorno_envio_pag_centavos ?? 0) > envioFat ? "pagamento" : "faturamento";
+  const origemTarifas = tarifaPag > tarifaFat ? "pagamento" : "faturamento";
   const creditosFat = lanc.some((l) => l.categoria === "credito") ? -soma("credito") : 0; // crédito guardado negativo
   // Outros créditos (coberturas, bonificações): os do faturamento ou o "recuperado com o ML" digitado na devolução (o maior)
   const outrosCreditos = Math.max(creditosFat - tarifaFat - envioFat, dev?.recuperado_centavos ?? 0);
@@ -455,7 +486,7 @@ export function contaDa(ocId: number): any | null {
     cancelProduto: c.reembolso_centavos ? reais(c.reembolso_centavos) : null,
     tarifaCancelada: tarifaCancelada ? reais(tarifaCancelada) : null, envioCancelado: envioCancelado ? reais(envioCancelado) : null,
     tarifasCanceladas: tarifasCanceladas ? reais(tarifasCanceladas) : null,
-    tarifaCanceladaOrigem: tarifaCancelada ? origemTarifas : null, envioCanceladoOrigem: envioCancelado ? origemTarifas : null,
+    tarifaCanceladaOrigem: tarifaCancelada ? origemTarifas : null, envioCanceladoOrigem: envioCancelado ? envioOrigem : null,
     custoConta: reais(v.custoConta), custoNota: v.custoNota,
     preco: reais(c.preco_centavos), tarifa: reais(c.tarifa_centavos),
     freteIda: reais(c.frete_ida_centavos), freteCobrado: freteCobrado ? reais(freteCobrado) : null,
@@ -514,4 +545,42 @@ export function editarConta(ocId: number, e: EdicaoConta, autor: string): any {
     db.prepare("UPDATE ocorrencias SET atualizado_em = datetime('now') WHERE id = ?").run(ocId);
   })();
   return contaDa(ocId);
+}
+
+/** v1.21.4: diagnóstico. Para cada venda do ML com reembolso, lê no Mercado Pago o que foi estornado de tarifa e de
+ *  envio e conta em quantas o frete de ida voltou. Grava o que achou na conta da venda. */
+export async function diagnosticoEstornos(max = 60) {
+  const linhas = db.prepare(
+    `SELECT o.id, o.protocolo, o.pedido, c.tarifa_centavos, c.frete_ida_centavos, c.reembolso_centavos, c.preco_centavos
+     FROM conta_venda c JOIN ocorrencias o ON o.id = c.ocorrencia_id
+     WHERE c.reembolso_centavos > 0 AND o.pedido IS NOT NULL ORDER BY o.id DESC LIMIT ?`,
+  ).all(max) as any[];
+  const casos: any[] = [];
+  const resumo = { vendas: linhas.length, frete_estornado: 0, frete_nao_estornado: 0, tarifa_estornada: 0, sem_dado: 0 };
+  for (const l of linhas) {
+    const caso: any = { protocolo: l.protocolo, pedido: l.pedido, tarifa: reais(l.tarifa_centavos), frete_ida: reais(l.frete_ida_centavos), reembolso: reais(l.reembolso_centavos) };
+    try {
+      const ped = await ml(`/orders/${encodeURIComponent(l.pedido)}`);
+      const pagId = (Array.isArray(ped?.payments) ? ped.payments : []).find((p: any) => p?.id)?.id;
+      if (!pagId) throw new Error("pedido sem pagamento");
+      const pag = await pagamentoMp(String(pagId));
+      const est = estornosDoPagamento(pag);
+      caso.cobrancas = (Array.isArray(pag?.charges_details) ? pag.charges_details : []).map((ch: any) => ({
+        nome: ch?.name ?? null, tipo: ch?.type ?? null, de: ch?.accounts?.from ?? null, valor: ch?.amounts?.original ?? null, estornado: ch?.amounts?.refunded ?? null,
+      }));
+      caso.tarifa_estornada = reais(est.tarifa); caso.envio_estornado = reais(est.envio);
+      if (!est.cobrancas) { resumo.sem_dado++; caso.situacao = "Mercado Pago sem cobranças de tarifa/envio"; }
+      else {
+        if ((est.tarifa ?? 0) > 0) resumo.tarifa_estornada++;
+        if ((est.envio ?? 0) > 0) { resumo.frete_estornado++; caso.situacao = "frete de ida estornado"; }
+        else { resumo.frete_nao_estornado++; caso.situacao = "frete de ida não estornado"; }
+        db.prepare("UPDATE conta_venda SET estorno_tarifa_pag_centavos = ?, estorno_envio_pag_centavos = ? WHERE ocorrencia_id = ?").run(est.tarifa, est.envio, l.id);
+      }
+    } catch (e: any) {
+      resumo.sem_dado++;
+      caso.situacao = "erro"; caso.erro = e?.message ?? String(e); caso.status = e?.status ?? null;
+    }
+    casos.push(caso);
+  }
+  return { versao: config.version, consultado_em: new Date().toISOString(), resumo, casos };
 }
