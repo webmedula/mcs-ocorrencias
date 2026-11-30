@@ -417,17 +417,19 @@ export function contaDa(ocId: number): any | null {
   const ehCancelEnvio = (l: any) => /envio|frete|shipping/i.test(l.descricao) && !/devolu/i.test(l.descricao) && /^\s*(cancelamento|estorno|anula|devolu)/i.test(l.descricao);
   const tarifaFat = creditoDe((l) => ehTarifaDeVenda(l.descricao, l.tipo, l.subtipo));
   const envioFat = creditoDe(ehCancelEnvio);
-  // v1.10.5: no reembolso total, o ML só tira da MCS o líquido que ela recebeu (net_received_amount do pagamento).
-  // A diferença entre o reembolso e o líquido são as tarifas que o ML cancelou (é o que o "Recebimento" mostra).
+  // v1.10.5: no reembolso total, a diferença entre o reembolso e o líquido do pagamento (net_received_amount) mostra
+  // que o ML cancelou tarifas. v1.21.4: essa diferença sempre inclui o frete de ida (ele sai do líquido), mas o ML
+  // nem sempre devolve o frete (ex.: venda 187517559705: cancelou só a tarifa de venda e cobrou o frete de ida).
+  // Então pelo pagamento só se deduz o cancelamento da tarifa de venda; o do envio só entra se o faturamento mostrar.
   const reembolsoTotal = c.pagamento_status === "refunded" && c.preco_centavos > 0 && (c.reembolso_centavos ?? 0) >= c.preco_centavos;
   const tarifasPeloPagamento = reembolsoTotal && c.liquido_centavos != null ? Math.max(0, (c.reembolso_centavos ?? 0) - c.liquido_centavos) : 0;
-  const somaFat = tarifaFat + envioFat;
-  const pagMaior = tarifasPeloPagamento > somaFat;
-  // Quando o pagamento explica mais que o faturamento: se bate exatamente com tarifa + envio, mostra separado; senão, numa linha só
-  const bateTarifaEnvio = pagMaior && tarifasPeloPagamento === (c.tarifa_centavos ?? 0) + (c.frete_ida_centavos ?? 0);
-  const tarifaCancelada = pagMaior ? (bateTarifaEnvio ? c.tarifa_centavos ?? 0 : 0) : tarifaFat;
-  const envioCancelado = pagMaior ? (bateTarifaEnvio ? c.frete_ida_centavos ?? 0 : 0) : envioFat;
-  const tarifasCanceladas = pagMaior && !bateTarifaEnvio ? tarifasPeloPagamento : 0;
+  const tarifaPeloPagamento = Math.min(tarifasPeloPagamento, c.tarifa_centavos ?? 0);
+  const pagMaior = tarifaPeloPagamento > tarifaFat;
+  // Pagamento cobre a tarifa inteira: linha "Cancelamento da tarifa de venda"; só parte dela: "Tarifas canceladas"
+  const cobreTarifa = pagMaior && tarifaPeloPagamento === (c.tarifa_centavos ?? 0);
+  const tarifaCancelada = pagMaior ? (cobreTarifa ? tarifaPeloPagamento : 0) : tarifaFat;
+  const envioCancelado = envioFat;
+  const tarifasCanceladas = pagMaior && !cobreTarifa ? tarifaPeloPagamento : 0;
   const origemTarifas = pagMaior ? "pagamento" : "faturamento";
   const creditosFat = lanc.some((l) => l.categoria === "credito") ? -soma("credito") : 0; // crédito guardado negativo
   // Outros créditos (coberturas, bonificações): os do faturamento ou o "recuperado com o ML" digitado na devolução (o maior)
@@ -455,7 +457,7 @@ export function contaDa(ocId: number): any | null {
     cancelProduto: c.reembolso_centavos ? reais(c.reembolso_centavos) : null,
     tarifaCancelada: tarifaCancelada ? reais(tarifaCancelada) : null, envioCancelado: envioCancelado ? reais(envioCancelado) : null,
     tarifasCanceladas: tarifasCanceladas ? reais(tarifasCanceladas) : null,
-    tarifaCanceladaOrigem: tarifaCancelada ? origemTarifas : null, envioCanceladoOrigem: envioCancelado ? origemTarifas : null,
+    tarifaCanceladaOrigem: tarifaCancelada ? origemTarifas : null, envioCanceladoOrigem: envioCancelado ? "faturamento" : null,
     custoConta: reais(v.custoConta), custoNota: v.custoNota,
     preco: reais(c.preco_centavos), tarifa: reais(c.tarifa_centavos),
     freteIda: reais(c.frete_ida_centavos), freteCobrado: freteCobrado ? reais(freteCobrado) : null,

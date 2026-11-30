@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.21.3",
+  version: "1.21.4",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -112,7 +112,7 @@ export const DESFECHOS = {
   cupom: "Cupom ou desconto",
   orientacao: "Orientação ao cliente",
   sem_acao: "Sem ação (improcedente)",
-  // v1.21.3: nos casos do Mercado Livre o painel só oferece estes dois
+  // v1.21.4: nos casos do Mercado Livre o painel só oferece estes dois
   disputa_ganha: "Disputa ganha",
   disputa_perdida: "Disputa perdida",
 } as const;
@@ -145,7 +145,7 @@ export const CONFERENCIAS = {
   outro: "Outro problema",
 } as const;
 
-// v1.21.3: como voltou cada unidade do pedido (itens do Tiny, kits abertos nos componentes)
+// v1.21.4: como voltou cada unidade do pedido (itens do Tiny, kits abertos nos componentes)
 export const ESTADOS_UNIDADE = {
   ok: "Voltou em bom estado",
   defeito: "Voltou com defeito ou danificada",

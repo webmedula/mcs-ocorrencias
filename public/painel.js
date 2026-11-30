@@ -758,7 +758,7 @@
     const etiquetaNota = c.etiquetaOrigem === "faturamento" ? " (confirmada no faturamento)" : c.etiquetaOrigem === "devolucao" ? " (custo do envio da devolução no ML)"
       : c.etiquetaOrigem === "devolucao_manual" ? " (lançada na devolução)" : c.etiquetaOrigem === "mediador" ? " (prevista, pela mensagem do mediador)" : "";
     // v1.10.4: mesma ordem do "Recebimento" do ML (preço, tarifa, envios, cancelamentos, total), só com dados reais
-    const origemTxt = (o2) => (o2 === "pagamento" ? " (pelo pagamento: o ML só tirou o líquido recebido)" : o2 === "faturamento" ? " (crédito no faturamento do ML)" : "");
+    const origemTxt = (o2) => (o2 === "pagamento" ? " (pelo pagamento do ML)" : o2 === "faturamento" ? " (crédito no faturamento do ML)" : "");
     const custoLinha = c.custoProduto == null ? null : c.custoConta == null ? { info: c.custoProduto } : -c.custoConta;
     const grupo = (titulo, itens) => {
       const vis = itens.filter((x) => x[1] != null);

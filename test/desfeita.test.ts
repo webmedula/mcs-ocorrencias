@@ -30,14 +30,20 @@ describe("conta da venda igual ao Recebimento do ML (só dados reais)", () => {
     expect(c).toMatchObject({ cancelamentos: -40.56, tarifaCancelada: null, envioCancelado: null, totalMl: -12.11 });
   });
 
-  it("com o líquido do pagamento (28,45), o ML só tirou o líquido: tarifa e envio cancelados, total R$ 0,00", () => {
+  it("com o líquido do pagamento, deduz só o cancelamento da tarifa de venda; o frete de ida não (v1.21.4)", () => {
     const id = caso({ ...CASO, liquido_centavos: 2845 }, { status: "encerrada" });
-    expect(contaDa(id)).toMatchObject({ cancelamentos: -28.45, tarifaCancelada: 4.66, envioCancelado: 7.45, tarifaCanceladaOrigem: "pagamento", tarifasCanceladas: null, totalMl: 0, resultado: 0 });
+    expect(contaDa(id)).toMatchObject({ cancelamentos: -35.9, tarifaCancelada: 4.66, envioCancelado: null, tarifaCanceladaOrigem: "pagamento", tarifasCanceladas: null, totalMl: -7.45 });
   });
 
-  it("se a diferença não bate com tarifa + envio, mostra numa linha só", () => {
-    const id = caso({ ...CASO, liquido_centavos: 3311 }, { status: "encerrada" });
-    expect(contaDa(id)).toMatchObject({ cancelamentos: -33.11, tarifaCancelada: null, envioCancelado: null, tarifasCanceladas: 7.45, totalMl: -4.66 });
+  it("se o pagamento explica só parte da tarifa, mostra numa linha só", () => {
+    const id = caso({ ...CASO, liquido_centavos: 3856 }, { status: "encerrada" });
+    expect(contaDa(id)).toMatchObject({ cancelamentos: -38.56, tarifaCancelada: null, envioCancelado: null, tarifasCanceladas: 2, totalMl: -10.11 });
+  });
+
+  it("venda 187517559705: igual ao Recebimento devolvido do ML (total −16,88)", () => {
+    const id = caso({ preco_centavos: 1900, tarifa_centavos: 228, frete_ida_centavos: 695, etiqueta_prevista_centavos: 993, reembolso_centavos: 1900,
+      pagamento_status: "refunded", liquido_centavos: 977, custo_produto_centavos: 1129, custo_origem: "tiny" });
+    expect(contaDa(id)).toMatchObject({ cancelamentos: -16.72, tarifaCancelada: 2.28, envioCancelado: null, envios: 16.88, totalMl: -16.88, resultado: -28.17 });
   });
 
   it("reembolso parcial não usa o líquido (só o que o ML informar no faturamento)", () => {
@@ -76,8 +82,8 @@ describe("conta da venda igual ao Recebimento do ML (só dados reais)", () => {
       { status: "conferida", conferencia: "ok" });
     db.prepare("UPDATE devolucoes SET frete_centavos = 2490, frete_origem = 'ml', perda_centavos = 1500, outros_centavos = 200, recuperado_centavos = 1000 WHERE ocorrencia_id = ?").run(id);
     const c = contaDa(id);
-    expect(c).toMatchObject({ etiqueta: 24.9, etiquetaOrigem: "devolucao", custoConta: 15, outrosDevolucao: 2, outrosCreditos: 10, totalMl: -24.9 });
-    expect(c.resultado).toBe(Math.round((-24.9 + 10 - 15 - 2) * 100) / 100);
+    expect(c).toMatchObject({ etiqueta: 24.9, etiquetaOrigem: "devolucao", custoConta: 15, outrosDevolucao: 2, outrosCreditos: 10, totalMl: -32.35 });
+    expect(c.resultado).toBe(Math.round((-32.35 + 10 - 15 - 2) * 100) / 100);
   });
 });
 

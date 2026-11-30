@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.21.4 — 2026-11-30
+
+- **Correção: a conta da venda lançava "Cancelamento da tarifa de envio" que o ML não fez.** Na devolução, a Central deduzia os cancelamentos pela diferença entre o reembolso e o líquido do pagamento. Essa diferença sempre inclui o frete de ida, mas o ML nem sempre devolve o frete. Ex.: venda 187517559705, o ML cancelou só a tarifa de venda (+R$ 2,28) e cobrou o frete de ida (R$ 6,95) e a etiqueta de devolução (R$ 9,93): total −R$ 16,88. A Central mostrava −R$ 9,93 no ML e −R$ 21,22 para a MCS; agora mostra −R$ 16,88 e −R$ 28,17.
+- Pelo pagamento, a Central agora deduz só o cancelamento da tarifa de venda. O cancelamento do frete de ida só entra quando aparece no faturamento do ML.
+
 ## v1.21.3 — 2026-11-30
 
 - **Correção: devoluções apareciam como "Resolvida" no painel antes da conferência.** O Mercado Livre encerra a reclamação quando a devolução começa ou chega, e a Central marcava o caso como resolvido sozinha. Agora, se o caso tem devolução (não cancelada) ainda sem conferência, ele continua no status em que está e ganha uma nota no histórico; a equipe marca como resolvida depois de conferir. Sem devolução, com devolução cancelada ou já conferida, segue como antes.
