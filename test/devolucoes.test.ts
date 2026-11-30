@@ -153,7 +153,7 @@ describe("painel", () => {
     const fila = await (await s.painel("GET", "/devolucoes?status=recebida")).json();
     expect(fila.itens.map((i: any) => i.protocolo)).toContain(oc.protocolo);
     expect(fila.contagem.recebida).toBeGreaterThan(0);
-    const lista = await (await s.painel("GET", "/ocorrencias?origem=ml")).json();
+    const lista = await (await s.painel("GET", "/ocorrencias?origem=ml&vista=acompanhando")).json();
     expect(lista.itens.find((i: any) => i.protocolo === oc.protocolo).devolucao).toBe("recebida");
   });
 

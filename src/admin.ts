@@ -168,6 +168,9 @@ function filtroLista(query: express.Request["query"], ator: Ator) {
   if (responsavel === "eu" && ator.tipo === "usuario") { where.push("responsavel_id = ?"); args.push(ator.id); }
   else if (responsavel === "nenhum") where.push("responsavel_id IS NULL");
   else if (/^\d{1,9}$/.test(responsavel)) { where.push("responsavel_id = ?"); args.push(Number(responsavel)); }
+  // v1.22.0: sem busca, a lista mostra "Para tratar" (padrão) ou "Acompanhando no ML"; a busca acha tudo
+  const vista = String(query.vista ?? "");
+  if (!q && !ehEquipe(ator) && vista !== "todas") where.push(vista === "acompanhando" ? `NOT ${PARA_TRATAR}` : PARA_TRATAR);
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, (m) => "\\" + m)}%`;
     // v1.11.0: também pelo rastreio da devolução; v1.17.0: e pelos códigos do ML que vêm na etiqueta do pacote
@@ -181,6 +184,12 @@ function filtroLista(query: express.Request["query"], ator: Ator) {
   }
   return { cond: where.length ? "WHERE " + where.join(" AND ") : "", args };
 }
+
+/** v1.22.0: caso que a MCS trata. Os do ML só entram quando alguém mexeu: bipou o pacote, trouxe para tratar,
+ *  pegou para a fila, conferiu a devolução ou fez qualquer ação (evento com autor que não é o Sistema). */
+export const PARA_TRATAR = `(origem != 'ml' OR tratar = 1 OR responsavel_id IS NOT NULL
+  OR id IN (SELECT ocorrencia_id FROM eventos WHERE autor IS NOT NULL AND autor != 'Sistema')
+  OR id IN (SELECT ocorrencia_id FROM devolucoes WHERE conferencia IS NOT NULL))`;
 
 /** Perfil Atendimento (equipe): tela enxuta, com a própria fila e a busca. */
 /** Ocorrências cujo pacote de devolução tem esse código: rastreio (LIKE), envio da devolução, devolução ou envio de ida (exatos). */
@@ -226,18 +235,24 @@ admin.get("/ocorrencias", (req, res) => {
   const contagem: Record<string, number> = Object.fromEntries(statusKeys.map((k) => [k, 0]));
   const daFila = ehEquipe(req.ator!) ? "WHERE responsavel_id = ?" : "";
   const argsFila = ehEquipe(req.ator!) ? [(req.ator as { id: number }).id] : [];
-  for (const r of db.prepare(`SELECT status, COUNT(*) AS n FROM ocorrencias ${daFila} GROUP BY status`).all(...argsFila) as { status: string; n: number }[])
+  // v1.22.0: os contadores do topo contam só "Para tratar"; "Acompanhando no ML" tem número à parte
+  const naVista = ehEquipe(req.ator!) ? daFila : `WHERE ${PARA_TRATAR}`;
+  for (const r of db.prepare(`SELECT status, COUNT(*) AS n FROM ocorrencias ${naVista} GROUP BY status`).all(...argsFila) as { status: string; n: number }[])
     contagem[r.status] = r.n;
+  const acompanhando = ehEquipe(req.ator!) ? 0
+    : (db.prepare(`SELECT COUNT(*) n FROM ocorrencias WHERE status != 'resolvida' AND NOT ${PARA_TRATAR}`).get() as { n: number }).n;
+  const paraTratar = ehEquipe(req.ator!) ? 0
+    : (db.prepare(`SELECT COUNT(*) n FROM ocorrencias WHERE status != 'resolvida' AND ${PARA_TRATAR}`).get() as { n: number }).n;
     // Quem pode ser responsável (pessoas ativas), para os filtros e o seletor do detalhe
   const equipe = db.prepare("SELECT id, nome FROM usuarios WHERE ativo = 1 ORDER BY nome").all();
   const pendencias = (db.prepare("SELECT COUNT(*) n FROM conta_venda WHERE pendencia_ml = 'aguardando'").get() as { n: number }).n;
-  res.json({ itens, total, pagina, porPagina, contagem, pendencias, canais: CANAIS, tipos: TIPOS, status: STATUS, desfechos: DESFECHOS, pendenciasMl: PENDENCIAS_ML, equipe });
+  res.json({ itens, total, pagina, porPagina, contagem, acompanhando, paraTratar, pendencias, canais: CANAIS, tipos: TIPOS, status: STATUS, desfechos: DESFECHOS, pendenciasMl: PENDENCIAS_ML, equipe });
 });
 
 // Exportação da lista em CSV, com os mesmos filtros (v1.6.0). Tem dados pessoais: só pessoas, e fica no registro.
 const LIMITE_CSV = 20000;
 admin.get("/ocorrencias.csv", soPessoas, semCustosParaEquipe, (req, res) => {
-  const { cond, args } = filtroLista(req.query, req.ator!);
+  const { cond, args } = filtroLista({ ...req.query, vista: "todas" }, req.ator!); // relatório: conta tudo
   const linhas = db
     .prepare(
       `SELECT o.id, o.protocolo, o.criado_em, o.origem, o.canal, o.pedido, o.tipo, o.status, o.nome, o.email, o.telefone,
@@ -307,11 +322,27 @@ admin.get("/ocorrencias/:protocolo", (req, res) => {
     itensTiny = itensTiny.map(({ unitario: _u, total: _t, origem: _o, componentes, ...i }: any) =>
       ({ ...i, ...(componentes ? { componentes: componentes.map(({ unitario: _cu, ...c }: any) => c) } : {}) }));
     const { custo_centavos: _custo, ...semCusto } = resto;
+    (semCusto as any).paraTratar = paraTratar(o.id);
     const evs = (eventos as { texto: string; do_cliente: number }[]).map((e) => (e.do_cliente ? e : { ...e, texto: ocultarValores(e.texto) }));
     return res.json({ ...semCusto, custo_centavos: null, tiny, itensTiny, anexos, eventos: evs, ml, produtos: produtosDe(pj), pesquisa, responsavel,
       devolucao: devolucaoParaEquipe(devolucaoDa(o.id)), conta: null });
   }
-  res.json({ ...resto, tiny, itensTiny, anexos, eventos, ml, produtos: produtosDe(pj), pesquisa, responsavel, devolucao: devolucaoDa(o.id), conta: o.origem === "ml" ? contaDa(o.id) : null });
+  res.json({ ...resto, paraTratar: paraTratar(o.id), tiny, itensTiny, anexos, eventos, ml, produtos: produtosDe(pj), pesquisa, responsavel, devolucao: devolucaoDa(o.id), conta: o.origem === "ml" ? contaDa(o.id) : null });
+});
+
+const paraTratar = (id: number) => Boolean(db.prepare(`SELECT 1 FROM ocorrencias WHERE id = ? AND ${PARA_TRATAR}`).get(id));
+
+// v1.22.0: traz um caso do ML para "Para tratar"
+admin.post("/ocorrencias/:protocolo/tratar", (req, res) => {
+  const o = oc(req.params.protocolo);
+  if (!o) return res.status(404).json({ erro: "Ocorrência não encontrada." });
+  if (!o.tratar) {
+    db.transaction(() => {
+      db.prepare("UPDATE ocorrencias SET tratar = 1, atualizado_em = datetime('now') WHERE id = ?").run(o.id);
+      db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)").run(o.id, "Trazido para tratar.", nomeDoAtor(req.ator!));
+    })();
+  }
+  res.json({ paraTratar: true });
 });
 
 admin.patch("/ocorrencias/:protocolo/status", (req, res) => {
@@ -533,6 +564,21 @@ export function codigosDoBipe(bruto: string): string[] {
   return [...out].slice(0, 10);
 }
 
+/** Pacote bipado: traz para tratar e, se a devolução ainda não constava como recebida, marca "Recebida, a conferir". */
+const ANTES_DE_CHEGAR = ["aguardando_liberacao", "liberada", "em_transito", "nao_entregue"];
+function marcarBipado(id: number, devolucao: string, autor: string): boolean {
+  const chegou = ANTES_DE_CHEGAR.includes(devolucao);
+  db.transaction(() => {
+    const ja = (db.prepare("SELECT tratar FROM ocorrencias WHERE id = ?").get(id) as { tratar: number }).tratar;
+    if (!ja) db.prepare("UPDATE ocorrencias SET tratar = 1, atualizado_em = datetime('now') WHERE id = ?").run(id);
+    if (chegou) db.prepare("UPDATE devolucoes SET status = 'recebida', recebida_em = COALESCE(recebida_em, datetime('now')), atualizado_em = datetime('now') WHERE ocorrencia_id = ?").run(id);
+    if (!ja || chegou)
+      db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
+        .run(id, chegou ? "Pacote bipado na MCS: devolução recebida, a conferir." : "Pacote bipado na MCS: trazido para tratar.", autor);
+  })();
+  return chegou;
+}
+
 admin.get("/bipar", (req, res) => {
   const codigos = codigosDoBipe(String(req.query.codigo ?? ""));
   if (!codigos.length) return res.status(400).json({ erro: "Bipe a etiqueta do pacote." });
@@ -540,7 +586,7 @@ admin.get("/bipar", (req, res) => {
   // Busca exata (não por trecho): um bipe precisa achar o caso certo, não parecidos
   const itens = db
     .prepare(
-      `SELECT o.protocolo, o.nome, o.pedido, o.origem, o.status, d.status AS devolucao, d.conferencia, o.produto_json
+      `SELECT o.id, o.protocolo, o.nome, o.pedido, o.origem, o.status, d.status AS devolucao, d.conferencia, o.produto_json
        FROM ocorrencias o LEFT JOIN devolucoes d ON d.ocorrencia_id = o.id
        WHERE o.anonimizada = 0 AND (
          UPPER(o.protocolo) IN (${marcas}) OR o.pedido IN (${marcas}) OR o.ml_claim_id IN (${marcas})
@@ -550,7 +596,12 @@ admin.get("/bipar", (req, res) => {
     )
     .all(...Array(7).fill(codigos).flat())
     .map((r: any) => {
-      const { produto_json, ...resto } = r;
+      // v1.22.0: pacote de devolução bipado chegou à MCS: vai para "Para tratar", em "Recebida, a conferir"
+      if (r.devolucao) {
+        const chegou = marcarBipado(r.id, r.devolucao, nomeDoAtor(req.ator!));
+        if (chegou) r.devolucao = "recebida";
+      }
+      const { produto_json, id: _id, ...resto } = r;
       const p = produtosDe(produto_json)[0];
       return { ...resto, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
     });

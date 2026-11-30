@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.22.0 — 2026-11-30
+
+- **"Para tratar" e "Acompanhando no ML".** A maioria das reclamações e devoluções do ML não é tratada na empresa. A lista agora abre em **Para tratar**: ocorrências do site e casos do ML em que alguém da MCS mexeu (bipou o pacote, trouxe para tratar, pegou para a fila, conferiu a devolução, mudou status, escreveu nota ou mensagem). O resto do ML fica em **Acompanhando no ML**, inclusive reclamações com prazo de resposta, até alguém mexer.
+- **Bipar o pacote** traz o caso para tratar e, se o ML ainda dizia que a devolução estava a caminho, já marca "Recebida, a conferir" (a sincronização com o ML não volta esse status).
+- Botão **"Trazer para tratar"** no caso, com a faixa "Acompanhando no ML".
+- Os contadores do topo contam só "Para tratar"; as abas mostram quantos casos em aberto há em cada uma. A busca acha tudo; CSV, Números, relatórios e os avisos de prazo no Telegram continuam contando tudo.
+
 ## v1.21.6 — 2026-11-30
 
 - **Telegram: relatório de devoluções 2 vezes ao dia, no lugar de um aviso por devolução.** Às 9h e às 17h (horário de Brasília, `DEVOLUCOES_HORAS`) chega um resumo com as devoluções novas e as que chegaram desde o último relatório, e a lista das que precisam de ação: aguardando liberação, recebidas a conferir e as que não chegaram. Se não há nada, não manda. Os avisos de nova reclamação e de prazo continuam como estavam.

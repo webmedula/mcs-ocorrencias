@@ -21,7 +21,7 @@
   ];
   const DINHEIRO = { retained: "Retido pelo Mercado Livre", refunded: "Reembolsado ao comprador", available: "Liberado para você" };
 
-  const estado = { eu: null, meta: null, filtro: { q: "", canal: "", status: "", origem: "", responsavel: "", pendencia: "", pagina: 1 }, aberto: null, aba: "ocorrencias", msgResp: "", devFiltro: { q: "", status: "", pagina: 1 }, devMeta: null };
+  const estado = { eu: null, meta: null, filtro: { q: "", canal: "", status: "", origem: "", responsavel: "", pendencia: "", vista: "tratar", pagina: 1 }, aberto: null, aba: "ocorrencias", msgResp: "", devFiltro: { q: "", status: "", pagina: 1 }, devMeta: null };
 
   // ---------- utilidades ----------
   function h(tag, attrs, ...filhos) {
@@ -95,13 +95,14 @@
   // ---------- ocorrências ----------
   async function carregarLista() {
     const f = estado.filtro;
-    const q = new URLSearchParams({ q: f.q, canal: f.canal, status: f.status, origem: f.origem, responsavel: f.responsavel, pendencia: f.pendencia, pagina: String(f.pagina) });
+    const q = new URLSearchParams({ q: f.q, canal: f.canal, status: f.status, origem: f.origem, responsavel: f.responsavel, pendencia: f.pendencia, vista: f.vista || "tratar", pagina: String(f.pagina) });
     const r = await api("GET", "/ocorrencias?" + q);
     if (!r.ok) return;
     const d = r.json;
     if (!estado.meta) montarFiltros(d);
     estado.meta = d;
     renderKpis(d.contagem);
+    renderVistas(d);
     const corpo = $("#linhas");
     corpo.replaceChildren();
     for (const o of d.itens) {
@@ -125,6 +126,7 @@
     }
     $("#vazio").textContent = equipe && !buscando
       ? "Sua fila está vazia. Busque um caso pelo protocolo, pedido, comprador ou rastreio, ou aguarde o gerente enviar um para você."
+      : !buscando && (f.vista || "tratar") === "tratar" ? "Nada para tratar agora. Os casos do Mercado Livre que ninguém mexeu ficam em Acompanhando no ML."
       : "Nenhuma ocorrência encontrada.";
     mostrar($("#vazio"), d.itens.length === 0);
     const paginas = Math.max(1, Math.ceil(d.total / d.porPagina));
@@ -147,6 +149,35 @@
     for (const [k, v] of Object.entries(d.canais)) $("#f-canal").append(h("option", { value: k }, v));
     for (const k of Object.keys(d.status)) $("#f-status").append(h("option", { value: k }, STATUS_INT[k] || k));
     for (const u of d.equipe || []) $("#f-responsavel").append(h("option", { value: String(u.id) }, "Fila de " + u.nome));
+  }
+
+  // v1.22.0: caso do ML que ninguém mexeu fica em "Acompanhando no ML"; o botão traz para "Para tratar"
+  function faixaAcompanhando(o) {
+    if (o.origem !== "ml" || o.paraTratar !== false) return null;
+    const b = h("button", { type: "button", class: "sec mini" }, "Trazer para tratar");
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      const r = await api("POST", `/ocorrencias/${encodeURIComponent(o.protocolo)}/tratar`);
+      if (r.ok) { await selecionar(o.protocolo, false); await carregarLista(); } else b.disabled = false;
+    });
+    return h("div", { class: "faixa neutro acompanhando" },
+      h("span", {}, "Acompanhando no ML: ninguém da MCS mexeu neste caso ainda. Bipar o pacote ou qualquer ação traz para tratar."), b);
+  }
+
+  // v1.22.0: abas da lista: "Para tratar" (padrão) e "Acompanhando no ML"
+  function renderVistas(d) {
+    const box = $("#vistas");
+    if (!box) return;
+    const equipe = estado.eu?.papel === "atendimento";
+    mostrar(box, !equipe && !estado.filtro.q);
+    if (equipe) return;
+    box.replaceChildren(...[["tratar", "Para tratar", d.paraTratar], ["acompanhando", "Acompanhando no ML", d.acompanhando]].map(([k, rot, n]) => {
+      const sel = (estado.filtro.vista || "tratar") === k;
+      const b = h("button", { type: "button", role: "tab", class: "vista" + (sel ? " sel" : ""), "aria-selected": String(sel) },
+        rot, h("b", {}, String(n ?? 0)));
+      b.addEventListener("click", () => { estado.filtro.vista = k; estado.filtro.pagina = 1; carregarLista(); });
+      return b;
+    }));
   }
 
   function renderKpis(contagem) {
@@ -298,6 +329,7 @@
       ehMl
         ? h("p", { class: "meta" }, `Comprador ${o.nome} (o Mercado Livre não informa o e-mail) · aberta em ${fmt(o.criado_em)}`)
         : h("p", { class: "meta" }, `${o.nome} · `, h("a", { href: "mailto:" + o.email }, o.email), o.telefone ? ` · ${o.telefone}` : "", ` · aberta em ${fmt(o.criado_em)}`),
+      faixaAcompanhando(o),
     ];
     const resto = () => [
       h("h3", {}, ehMl ? "Descrição" : "Relato do cliente"), h("p", { class: "relato" }, o.descricao),
