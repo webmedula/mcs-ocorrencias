@@ -112,6 +112,9 @@ export const DESFECHOS = {
   cupom: "Cupom ou desconto",
   orientacao: "Orientação ao cliente",
   sem_acao: "Sem ação (improcedente)",
+  // v1.21.3: nos casos do Mercado Livre o painel só oferece estes dois
+  disputa_ganha: "Disputa ganha",
+  disputa_perdida: "Disputa perdida",
 } as const;
 
 export type Canal = keyof typeof CANAIS;

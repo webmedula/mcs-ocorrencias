@@ -3,6 +3,7 @@
 ## v1.21.3 — 2026-11-30
 
 - **Correção: devoluções apareciam como "Resolvida" no painel antes da conferência.** O Mercado Livre encerra a reclamação quando a devolução começa ou chega, e a Central marcava o caso como resolvido sozinha. Agora, se o caso tem devolução (não cancelada) ainda sem conferência, ele continua no status em que está e ganha uma nota no histórico; a equipe marca como resolvida depois de conferir. Sem devolução, com devolução cancelada ou já conferida, segue como antes.
+- **Desfecho nos casos do Mercado Livre:** o campo agora oferece só "Disputa ganha" e "Disputa perdida". Casos de outros canais (site, WhatsApp etc.) continuam com a lista de antes. Um desfecho antigo já gravado num caso do ML continua aparecendo nele.
 - Ao iniciar, a Central reabre (Em análise) os casos que a versão anterior resolveu sozinha assim e cuja devolução ainda não foi conferida. Casos resolvidos por alguém da equipe não mudam.
 
 ## v1.21.2 — 2026-11-27
