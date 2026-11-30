@@ -345,3 +345,24 @@ if (!colunasDev120.includes("perda_origem")) {
   db.exec(`UPDATE conta_venda SET custo_tiny_em = NULL WHERE ocorrencia_id IN
     (SELECT ocorrencia_id FROM devolucoes WHERE status NOT IN ('encerrada','cancelada'))`);
 }
+
+// v1.21.3: o ML encerra a reclamação quando a devolução começa ou chega, e a Central marcava o caso como
+// resolvido sozinha. Reabre os que foram resolvidos assim e cuja devolução ainda não foi conferida.
+// Só pega o fechamento automático (resolvida_em no mesmo minuto do aviso do Sistema), então pode rodar sempre.
+{
+  const reabrir = db.prepare(`SELECT o.id FROM ocorrencias o
+    JOIN devolucoes d ON d.ocorrencia_id = o.id
+    WHERE o.origem = 'ml' AND o.status = 'resolvida' AND d.status != 'cancelada' AND d.conferencia IS NULL
+      AND EXISTS (SELECT 1 FROM eventos e WHERE e.ocorrencia_id = o.id AND e.autor = 'Sistema'
+        AND e.texto = 'Reclamação encerrada no Mercado Livre.'
+        AND abs(julianday(e.criado_em) - julianday(o.resolvida_em)) < 1.0 / 1440)`).all() as { id: number }[];
+  const reabre = db.prepare("UPDATE ocorrencias SET status = 'em_analise', resolvida_em = NULL, atualizado_em = datetime('now') WHERE id = ?");
+  const nota = db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,'Sistema')");
+  db.transaction(() => {
+    for (const r of reabrir) {
+      reabre.run(r.id);
+      nota.run(r.id, "Reaberta: o Mercado Livre encerrou a reclamação, mas a devolução ainda não foi conferida.");
+    }
+  })();
+  if (reabrir.length) console.log(`[db] ${reabrir.length} devolução(ões) reaberta(s) para conferência`);
+}

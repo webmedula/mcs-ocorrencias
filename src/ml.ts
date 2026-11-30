@@ -405,6 +405,18 @@ async function processarClaim(claim: any, vendedor: string): Promise<{ nova: boo
   if (mudou || precisaVerDevolucao(existente.id)) await sincronizarDevolucao(existente.id, claim, vendedor);
   if (mudou && !existente.anonimizada) await atualizarConta(existente.id, existente.pedido, vendedor);
   if (claim.status === "closed" && existente.status !== "resolvida") {
+    // v1.21.3: com devolução ainda sem conferência, o caso não está resolvido para a MCS
+    if (aguardaConferencia(existente.id)) {
+      const ja = db.prepare("SELECT 1 FROM eventos WHERE ocorrencia_id = ? AND texto = ?").get(existente.id, TEXTO_ENCERRADA_COM_DEVOLUCAO);
+      if (!ja) {
+        db.transaction(() => {
+          db.prepare("UPDATE ocorrencias SET prazo_em = NULL, atualizado_em = datetime('now') WHERE id = ?").run(existente.id);
+          db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
+            .run(existente.id, TEXTO_ENCERRADA_COM_DEVOLUCAO, "Sistema");
+        })();
+      }
+      return { nova: false, atualizada: mudou, mensagens };
+    }
     db.transaction(() => {
       db.prepare("UPDATE ocorrencias SET status = 'resolvida', resolvida_em = datetime('now'), prazo_em = NULL, atualizado_em = datetime('now') WHERE id = ?").run(existente.id);
       db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
@@ -412,6 +424,16 @@ async function processarClaim(claim: any, vendedor: string): Promise<{ nova: boo
     })();
   }
   return { nova: false, atualizada: mudou, mensagens };
+}
+
+export const TEXTO_ENCERRADA_COM_DEVOLUCAO =
+  "Reclamação encerrada no Mercado Livre. A devolução continua aqui até a conferência; marque como resolvida depois de conferir.";
+
+/** Tem devolução (não cancelada) que a equipe ainda não conferiu. */
+export function aguardaConferencia(ocorrenciaId: number): boolean {
+  const d = db.prepare("SELECT status, conferencia FROM devolucoes WHERE ocorrencia_id = ?").get(ocorrenciaId) as
+    { status: string; conferencia: string | null } | undefined;
+  return !!d && d.status !== "cancelada" && !d.conferencia;
 }
 
 async function baixarMensagens(claimId: string): Promise<any[]> {
