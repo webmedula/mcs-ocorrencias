@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { config, type Tipo } from "./config.js";
+import { TIPOS, config, type Tipo } from "./config.js";
 import { MlErro, conexao, daSql, guardarTokens, ml, mlConfigurado, pedirToken, sqlData, vendedorMl } from "./ml-api.js";
 
 export { MlErro, ml, mlConfigurado, vendedorMl };
@@ -106,7 +106,18 @@ export async function produtosDoPedido(pedido: any): Promise<ProdutoMl[]> {
 }
 
 // ---------- Mapeamento ----------
-const tipoDoMotivo = (reasonId: string, tipoClaim: string): Tipo => {
+// v1.21.5: o assunto segue o motivo que o ML dá (nome e detalhe do motivo), não só o prefixo do código.
+// Antes todo PDD (produto diferente ou com defeito) virava "defeito", inclusive arrependimento do comprador.
+export const tipoDoMotivo = (reasonId: string, tipoClaim: string, texto = ""): Tipo => {
+  const t = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (t) {
+    if (/repent|regret|arrepend|nao quer mais|no (lo )?quiere|ya no|boas condic|buenas condic|desist|changed.?mind/.test(t)) return "arrependimento";
+    if (/not.?received|undeliver|not.?deliver|didnt.?receive|nao (foi )?receb|nao chegou|no (lo )?recib|no llego/.test(t)) return "nao_recebido";
+    if (/delay|late.?deliver|atras|demor/.test(t)) return "atraso";
+    if (/defect|broken|damage|not.?working|defeit|quebr|danific|avari|roto|dan[oa]|no funciona|nao funciona|falla/.test(t)) return "defeito";
+    if (/wrong|errad|equivoc|trocad/.test(t)) return "errado";
+    if (/different|not.?as.?described|diferente|distint|incomplet|missing|falt|counterfeit|falsific|used.?item|usado/.test(t)) return "diferente_anuncio";
+  }
   if (tipoClaim === "return") return "troca_devolucao";
   const p = (reasonId || "").slice(0, 3).toUpperCase();
   if (p === "PNR") return "nao_recebido";
@@ -128,13 +139,16 @@ function prazoDe(claim: any, vendedor: string): string | null {
   return datas.length ? sqlData(datas[0]) : null;
 }
 
-const resumoClaim = (claim: any, vendedor: string, motivo?: string | null) => ({
+type InfoMotivo = { motivo?: string | null; motivo_detalhe?: string | null; motivo_lido?: boolean };
+const resumoClaim = (claim: any, vendedor: string, info: InfoMotivo = {}) => ({
   id: String(claim.id),
   type: claim.type ?? null,
   stage: claim.stage ?? null,
   status: claim.status ?? null,
   reason_id: claim.reason_id ?? null,
-  motivo: motivo ?? null,
+  motivo: info.motivo ?? null,
+  motivo_detalhe: info.motivo_detalhe ?? null,
+  motivo_lido: info.motivo_lido ?? false,
   resource: claim.resource ?? null,
   resource_id: claim.resource_id != null ? String(claim.resource_id) : null,
   date_created: claim.date_created ?? null,
@@ -190,6 +204,7 @@ async function sincronizarAgora(): Promise<ResultadoSync> {
     }
     // v1.21.2: casos antigos (inclusive resolvidos) com o número do envio no lugar do pedido
     try { await repararPedidosDeEnvio(c.user_id); } catch (e: any) { console.error(`[ml] reparo de pedidos: ${e?.message}`); }
+    try { await reclassificarMotivos(); } catch (e: any) { console.error(`[ml] motivos: ${e?.message}`); }
     db.prepare("UPDATE ml_conexao SET ultima_sync = datetime('now'), ultimo_erro = NULL WHERE id = 1").run();
   } catch (e: any) {
     const msg = e instanceof MlErro ? e.message : `Falha ao sincronizar: ${e?.message}`;
@@ -295,13 +310,22 @@ async function corrigirPedidoDoEnvio(existente: any, claim: any, vendedor: strin
   await atualizarCustoTiny(existente.id);
 }
 
-async function motivoDe(reasonId: string | null): Promise<string | null> {
-  if (!reasonId) return null;
+// Motivos do ML mudam pouco: guarda por código durante o processo
+const motivosLidos = new Map<string, InfoMotivo>();
+async function motivoDe(reasonId: string | null): Promise<InfoMotivo> {
+  if (!reasonId) return { motivo: null, motivo_detalhe: null, motivo_lido: true };
+  const ja = motivosLidos.get(reasonId);
+  if (ja) return ja;
   try {
     const r = await ml(`/post-purchase/v1/claims/reasons/${encodeURIComponent(reasonId)}`);
-    return r?.name ?? r?.detail ?? null;
-  } catch { return null; }
+    const nome = typeof r?.name === "string" ? r.name : null;
+    const detalhe = [r?.detail, r?.description, r?.title].find((x) => typeof x === "string" && x && x !== nome) ?? null;
+    const info = { motivo: nome ?? detalhe, motivo_detalhe: detalhe, motivo_lido: true };
+    motivosLidos.set(reasonId, info);
+    return info;
+  } catch { return { motivo: null, motivo_detalhe: null, motivo_lido: false }; }
 }
+const textoMotivo = (i: InfoMotivo) => [i.motivo, i.motivo_detalhe].filter(Boolean).join(" ");
 
 // Pedidos de cancelamento da compra (v1.9.2): não são problema com o produto e não precisam de atendimento
 export const TIPOS_CANCELAMENTO = new Set(["cancel_purchase", "cancel_sale"]);
@@ -328,7 +352,8 @@ async function processarClaim(claim: any, vendedor: string): Promise<{ nova: boo
 
   if (!existente) {
     if (claim.status === "closed") return { nova: false, atualizada: false, mensagens: 0 }; // não importa histórico já encerrado
-    const motivo = await motivoDe(claim.reason_id ?? null);
+    const infoMotivo = await motivoDe(claim.reason_id ?? null);
+    const motivo = infoMotivo.motivo_detalhe ?? infoMotivo.motivo ?? null;
     const { pedido, pack, nome, titulo, produtos, bruto } = await dadosDoPedido(claim);
     const tiny = await buscarNoTiny(pedido, pack);
     const msgs = await baixarMensagens(id);
@@ -350,9 +375,9 @@ async function processarClaim(claim: any, vendedor: string): Promise<{ nova: boo
                                       origem, ml_claim_id, ml_json, prazo_em, produto_json)
              VALUES (?, 'mercado_livre', ?, ?, ?, ?, '', NULL, ?, ?, 'ml', ?, ?, ?, ?)`,
           ).run(
-            protocolo, pedido, tipoDoMotivo(claim.reason_id ?? "", claim.type ?? ""), descricao, nome,
+            protocolo, pedido, tipoDoMotivo(claim.reason_id ?? "", claim.type ?? "", textoMotivo(infoMotivo)), descricao, nome,
             tiny.status, tiny.status === "encontrado" ? JSON.stringify(tiny.pedido) : null,
-            id, JSON.stringify(resumoClaim(claim, vendedor, motivo)), prazo, produtos.length ? JSON.stringify(produtos) : null,
+            id, JSON.stringify(resumoClaim(claim, vendedor, infoMotivo)), prazo, produtos.length ? JSON.stringify(produtos) : null,
           );
           ocId = Number(r.lastInsertRowid);
           break;
@@ -396,7 +421,7 @@ async function processarClaim(claim: any, vendedor: string): Promise<{ nova: boo
   const mudou = anterior.last_updated !== (claim.last_updated ?? null) || anterior.status !== (claim.status ?? null);
   let mensagens = 0;
   if (mudou) {
-    const resumo = resumoClaim(claim, vendedor, anterior.motivo ?? null);
+    const resumo = resumoClaim(claim, vendedor, anterior);
     db.prepare("UPDATE ocorrencias SET ml_json = ?, prazo_em = ?, atualizado_em = datetime('now') WHERE id = ?")
       .run(JSON.stringify(resumo), prazo, existente.id);
     mensagens = gravarMensagens(existente.id, await baixarMensagens(id), true, existente);
@@ -434,6 +459,32 @@ export function aguardaConferencia(ocorrenciaId: number): boolean {
   const d = db.prepare("SELECT status, conferencia FROM devolucoes WHERE ocorrencia_id = ?").get(ocorrenciaId) as
     { status: string; conferencia: string | null } | undefined;
   return !!d && d.status !== "cancelada" && !d.conferencia;
+}
+
+/** v1.21.5: casos já importados leem o motivo completo no ML e corrigem o assunto (até 30 por sincronização). */
+export async function reclassificarMotivos(max = 30): Promise<number> {
+  const linhas = db.prepare(
+    `SELECT id, tipo, ml_json FROM ocorrencias WHERE origem = 'ml' AND ml_json IS NOT NULL
+       AND COALESCE(json_extract(ml_json, '$.motivo_lido'), 0) = 0 ORDER BY id DESC LIMIT ?`,
+  ).all(max) as { id: number; tipo: string; ml_json: string }[];
+  let corrigidos = 0;
+  for (const l of linhas) {
+    const j = JSON.parse(l.ml_json);
+    const info = await motivoDe(j.reason_id ?? null);
+    if (!info.motivo_lido) continue; // o ML não respondeu: tenta na próxima
+    const novo = { ...j, motivo: info.motivo ?? j.motivo ?? null, motivo_detalhe: info.motivo_detalhe, motivo_lido: true };
+    const tipo = tipoDoMotivo(j.reason_id ?? "", j.type ?? "", textoMotivo(novo));
+    db.transaction(() => {
+      db.prepare("UPDATE ocorrencias SET ml_json = ? WHERE id = ?").run(JSON.stringify(novo), l.id);
+      if (tipo !== l.tipo) {
+        db.prepare("UPDATE ocorrencias SET tipo = ?, atualizado_em = datetime('now') WHERE id = ?").run(tipo, l.id);
+        db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
+          .run(l.id, `Assunto corrigido pelo motivo do Mercado Livre: ${TIPOS[l.tipo as Tipo] ?? l.tipo} → ${TIPOS[tipo]}.`, "Sistema");
+        corrigidos++;
+      }
+    })();
+  }
+  return corrigidos;
 }
 
 async function baixarMensagens(claimId: string): Promise<any[]> {
@@ -515,7 +566,7 @@ export async function enviarMensagem(oc: any, texto: string, autor: string): Pro
     throw e;
   }
   const c = conexao();
-  const resumo = resumoClaim(claim, c?.user_id ?? "", oc.ml_json ? JSON.parse(oc.ml_json).motivo : null);
+  const resumo = resumoClaim(claim, c?.user_id ?? "", oc.ml_json ? JSON.parse(oc.ml_json) : {});
   db.prepare("UPDATE ocorrencias SET ml_json = ?, prazo_em = ?, atualizado_em = datetime('now') WHERE id = ?")
     .run(JSON.stringify(resumo), prazoDe(claim, c?.user_id ?? ""), oc.id);
   gravarMensagens(oc.id, await baixarMensagens(claimId));
