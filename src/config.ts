@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.21.5",
+  version: "1.21.6",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -52,7 +52,7 @@ export const config = {
   mailFromDefinido: Boolean(env.MAIL_FROM?.trim()),
   // Rotinas (v1.3.0): fuso, hora do resumo diário (0-23; vazio/-1 = desligado), cópias de backup guardadas
   timezone: env.TZ_LOCAL ?? "America/Sao_Paulo",
-  // v1.21.5: horas do relatório de devoluções no Telegram (vazio desliga)
+  // v1.21.6: horas do relatório de devoluções no Telegram (vazio desliga)
   devolucoesHoras: (env.DEVOLUCOES_HORAS ?? "9,17").split(",").filter((x) => x.trim() !== "").map((x) => Number(x.trim())).filter((h) => Number.isInteger(h) && h >= 0 && h <= 23),
   resumoHora: env.RESUMO_HORA === undefined || env.RESUMO_HORA === "" ? 8 : Number(env.RESUMO_HORA),
   backupManter: Math.max(1, Number(env.BACKUP_MANTER ?? 14)),
@@ -115,7 +115,7 @@ export const DESFECHOS = {
   cupom: "Cupom ou desconto",
   orientacao: "Orientação ao cliente",
   sem_acao: "Sem ação (improcedente)",
-  // v1.21.5: nos casos do Mercado Livre o painel só oferece estes dois
+  // v1.21.6: nos casos do Mercado Livre o painel só oferece estes dois
   disputa_ganha: "Disputa ganha",
   disputa_perdida: "Disputa perdida",
 } as const;
@@ -148,7 +148,7 @@ export const CONFERENCIAS = {
   outro: "Outro problema",
 } as const;
 
-// v1.21.5: como voltou cada unidade do pedido (itens do Tiny, kits abertos nos componentes)
+// v1.21.6: como voltou cada unidade do pedido (itens do Tiny, kits abertos nos componentes)
 export const ESTADOS_UNIDADE = {
   ok: "Voltou em bom estado",
   defeito: "Voltou com defeito ou danificada",
