@@ -174,10 +174,13 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
       if (total > 0) { reembolso = Math.round(total * 100); reembolsoOrigem = "estimado"; }
     }
 
-    const status = calcularStatus({
+    const calculado = calcularStatus({
       mlStatus: r.mlStatus, envioStatus: r.envioStatus, acoes,
       conferencia: existente?.conferencia ?? null, contestacao: existente?.contestacao_status ?? null,
     });
+    // v1.22.0: pacote bipado na MCS vale mais que o ML ainda dizendo que está a caminho
+    const ANTES: StatusDevolucao[] = ["aguardando_liberacao", "liberada", "em_transito", "nao_entregue"];
+    const status: StatusDevolucao = existente?.status === "recebida" && ANTES.includes(calculado) ? "recebida" : calculado;
     const resumo = JSON.stringify({ id: r.returnId, status: r.mlStatus, subtype: r.subtype, tipo: r.tipo, dinheiro: r.dinheiro, envio: r.envioStatus });
 
     if (!existente) {

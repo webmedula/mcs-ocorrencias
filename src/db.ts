@@ -366,3 +366,10 @@ if (!colunasDev120.includes("perda_origem")) {
   })();
   if (reabrir.length) console.log(`[db] ${reabrir.length} devolução(ões) reaberta(s) para conferência`);
 }
+
+// v1.22.0: "Para tratar" x "Acompanhando no ML". Casos do ML ficam só acompanhando até alguém mexer;
+// tratar = 1 quando o pacote é bipado ou alguém traz o caso para tratar.
+{
+  const cols = (db.prepare("PRAGMA table_info(ocorrencias)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("tratar")) db.exec("ALTER TABLE ocorrencias ADD COLUMN tratar INTEGER NOT NULL DEFAULT 0");
+}
