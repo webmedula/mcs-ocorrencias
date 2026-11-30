@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.21.3 — 2026-11-30
+
+- **Correção: devoluções apareciam como "Resolvida" no painel antes da conferência.** O Mercado Livre encerra a reclamação quando a devolução começa ou chega, e a Central marcava o caso como resolvido sozinha. Agora, se o caso tem devolução (não cancelada) ainda sem conferência, ele continua no status em que está e ganha uma nota no histórico; a equipe marca como resolvida depois de conferir. Sem devolução, com devolução cancelada ou já conferida, segue como antes.
+- **Desfecho nos casos do Mercado Livre:** o campo agora oferece só "Disputa ganha" e "Disputa perdida". Casos de outros canais (site, WhatsApp etc.) continuam com a lista de antes. Um desfecho antigo já gravado num caso do ML continua aparecendo nele.
+- Ao iniciar, a Central reabre (Em análise) os casos que a versão anterior resolveu sozinha assim e cuja devolução ainda não foi conferida. Casos resolvidos por alguém da equipe não mudam.
+
 ## v1.21.2 — 2026-11-27
 
 - **Correção: casos já resolvidos continuavam com o número do envio no lugar do pedido** (ex.: MCS-20261125-JVB4FW, pedido 48532558877). A sincronização com o ML só revisita os casos em aberto, então a correção da v1.21.1 não chegava neles. Agora, a cada sincronização, a Central repara até 10 casos antigos assim, de qualquer status: os que guardaram que a reclamação era do envio e os importados antes disso com número de 11 dígitos (cara de envio). O status do caso não muda; fica uma nota no histórico.
