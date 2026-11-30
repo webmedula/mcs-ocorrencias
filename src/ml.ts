@@ -611,6 +611,8 @@ export async function financeiroBruto(oc: any): Promise<Record<string, unknown>>
   }
   for (const pg of (Array.isArray(ped?.payments) ? ped.payments : []).slice(0, 5)) {
     if (pg?.id) extras.push(tenta(`pagamento_${pg.id}`, `/collections/${encodeURIComponent(String(pg.id))}`));
+    // v1.21.4: no Mercado Pago, charges_details mostra o que foi estornado de tarifa e de envio
+    if (pg?.id) extras.push(tenta(`pagamento_mp_${pg.id}`, `https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(pg.id))}`));
   }
   if (ped?.pack_id) extras.push(tenta("pacote", `/packs/${encodeURIComponent(String(ped.pack_id))}`));
   Object.assign(out, Object.fromEntries(await Promise.all(extras)));

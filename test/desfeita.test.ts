@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { db } from "../src/db.js";
-import { contaDa, gravarLancamentos, situacaoDaVenda } from "../src/conta.js";
+import { contaDa, estornosDoPagamento, gravarLancamentos, situacaoDaVenda } from "../src/conta.js";
 
 let n = 0;
 function caso(conta: Record<string, unknown>, devolucao?: { status: string; conferencia?: string | null }) {
@@ -58,6 +58,23 @@ describe("conta da venda igual ao Recebimento do ML (só dados reais)", () => {
       item(pedidoDe(id), 9200 + id, "CHARGE", "Cancelamento de tarifa do Mercado Envios", 7.45),
     ], "2026-11");
     expect(contaDa(id)).toMatchObject({ tarifaCancelada: 4.66, tarifaCanceladaOrigem: "faturamento", envioCancelado: 7.45, totalMl: 0, outrosCreditos: 0 });
+  });
+
+  it("estorno lido no Mercado Pago vale mais que a dedução: frete de ida estornado aparece (v1.21.4)", () => {
+    const pag = { charges_details: [
+      { name: "meli_fee", type: "fee", accounts: { from: "collector" }, amounts: { original: 4.66, refunded: 4.66 } },
+      { name: "shp_fulfillment", type: "shipping", accounts: { from: "collector" }, amounts: { original: 7.45, refunded: 7.45 } },
+      { name: "financing_fee", type: "fee", accounts: { from: "payer" }, amounts: { original: 3, refunded: 3 } },
+    ] };
+    const est = estornosDoPagamento(pag);
+    expect(est).toEqual({ tarifa: 466, envio: 745, cobrancas: 2 });
+    const id = caso({ ...CASO, liquido_centavos: 2845, estorno_tarifa_pag_centavos: est.tarifa, estorno_envio_pag_centavos: est.envio }, { status: "encerrada" });
+    expect(contaDa(id)).toMatchObject({ tarifaCancelada: 4.66, envioCancelado: 7.45, envioCanceladoOrigem: "pagamento", totalMl: 0 });
+  });
+
+  it("Mercado Pago diz que o frete não foi estornado: só a tarifa", () => {
+    const id = caso({ ...CASO, liquido_centavos: 2845, estorno_tarifa_pag_centavos: 466, estorno_envio_pag_centavos: 0 }, { status: "encerrada" });
+    expect(contaDa(id)).toMatchObject({ tarifaCancelada: 4.66, envioCancelado: null, totalMl: -7.45 });
   });
 
   it("venda normal continua como antes", () => {
