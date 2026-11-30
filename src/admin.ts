@@ -25,6 +25,7 @@ import {
 } from "./devolucoes.js";
 import { atualizarCustoTiny } from "./custo.js";
 import { periodoDe, reclamacoesDoPeriodo } from "./saude.js";
+import { paraTratarSql } from "./devolucoes.js";
 import { PENDENCIAS_ML, contaDa, diagnosticoEstornos, editarConta, sincronizarFaturamento, statusFaturamento, type PendenciaMl } from "./conta.js";
 
 const uploadsDir = path.join(config.dataDir, "uploads");
@@ -185,11 +186,7 @@ function filtroLista(query: express.Request["query"], ator: Ator) {
   return { cond: where.length ? "WHERE " + where.join(" AND ") : "", args };
 }
 
-/** v1.22.0: caso que a MCS trata. Os do ML só entram quando alguém mexeu: bipou o pacote, trouxe para tratar,
- *  pegou para a fila, conferiu a devolução ou fez qualquer ação (evento com autor que não é o Sistema). */
-export const PARA_TRATAR = `(origem != 'ml' OR tratar = 1 OR responsavel_id IS NOT NULL
-  OR id IN (SELECT ocorrencia_id FROM eventos WHERE autor IS NOT NULL AND autor != 'Sistema')
-  OR id IN (SELECT ocorrencia_id FROM devolucoes WHERE conferencia IS NOT NULL))`;
+export const PARA_TRATAR = paraTratarSql();
 
 /** Perfil Atendimento (equipe): tela enxuta, com a própria fila e a busca. */
 /** Ocorrências cujo pacote de devolução tem esse código: rastreio (LIKE), envio da devolução, devolução ou envio de ida (exatos). */
@@ -611,7 +608,7 @@ admin.get("/bipar", (req, res) => {
 admin.get("/devolucoes", (req, res) => {
   const pagina = Math.max(1, Number(req.query.pagina) || 1);
   const equipe = ehEquipe(req.ator!);
-  const lista = listarDevolucoes({ status: String(req.query.status ?? ""), q: String(req.query.q ?? ""), pagina, porPagina: 25,
+  const lista = listarDevolucoes({ status: String(req.query.status ?? ""), q: String(req.query.q ?? ""), vista: String(req.query.vista ?? ""), pagina, porPagina: 25,
     filaDe: equipe ? (req.ator as { id: number }).id : null });
   // v1.17.0: sem a coluna de custo para o Atendimento
   if (equipe) lista.itens = lista.itens.map((i: any) => ({ ...i, custo: null }));

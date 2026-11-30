@@ -150,9 +150,12 @@ describe("painel", () => {
     const oc = await comDevolucao();
     const det = await (await s.painel("GET", `/ocorrencias/${oc.protocolo}`)).json();
     expect(det.devolucao.status).toBe("recebida");
-    const fila = await (await s.painel("GET", "/devolucoes?status=recebida")).json();
+    // v1.22.1: ninguém mexeu: fica em "Acompanhando no ML" (os contadores do topo são de "Para tratar")
+    const fila = await (await s.painel("GET", "/devolucoes?status=recebida&vista=acompanhando")).json();
     expect(fila.itens.map((i: any) => i.protocolo)).toContain(oc.protocolo);
-    expect(fila.contagem.recebida).toBeGreaterThan(0);
+    expect(fila.acompanhando).toBeGreaterThan(0);
+    const tratar = await (await s.painel("GET", "/devolucoes?status=recebida")).json();
+    expect(tratar.itens.map((i: any) => i.protocolo)).not.toContain(oc.protocolo);
     const lista = await (await s.painel("GET", "/ocorrencias?origem=ml&vista=acompanhando")).json();
     expect(lista.itens.find((i: any) => i.protocolo === oc.protocolo).devolucao).toBe("recebida");
   });

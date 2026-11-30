@@ -115,14 +115,16 @@
     <!-- Devoluções (Mercado Livre) -->
     <section id="v-devolucoes" class="oculto">
       <div class="cab-num"><h1 class="menor">Devoluções</h1></div>
-      <p class="aviso">Devoluções do Mercado Livre acompanhadas pela Central. As que pedem ação aparecem primeiro. Clique para abrir, conferir o produto, lançar custos ou contestar.</p>
+      <p class="aviso">Devoluções do Mercado Livre. Em "Para tratar" ficam as que a MCS está tratando (bipadas, trazidas para tratar ou já mexidas). Clique para abrir ao lado, conferir o produto, lançar custos ou contestar.</p>
       <form id="bipar" class="bipar" novalidate autocomplete="off">
         <label for="bp-codigo">Bipar pacote</label>
         <input type="text" id="bp-codigo" autocomplete="off" spellcheck="false" placeholder="Aponte o leitor para a etiqueta do Mercado Livre (ou digite o código e Enter)">
         <div id="bp-msg" role="status" aria-live="assertive"></div>
       </form>
       <div class="kpis" id="dv-kpis"></div>
+      <div class="duas" id="dv-duas">
       <section class="lista card-lista" aria-label="Lista de devoluções">
+        <div class="vistas so-gerente" id="dv-vistas" role="tablist" aria-label="Quais devoluções mostrar"></div>
         <div class="filtros">
           <label class="so-leitor" for="dv-busca">Buscar</label>
           <input type="search" id="dv-busca" placeholder="Buscar protocolo, pedido, comprador ou rastreio" autocomplete="off">
@@ -142,6 +144,8 @@
           <button type="button" class="sec mini" id="dv-prox">Próxima</button>
         </div>
       </section>
+      <!-- v1.22.1: o quadro do caso (o mesmo da aba Ocorrências) vem para cá quando esta aba está aberta -->
+      </div>
     </section>
 
     <!-- Equipe (gerente) -->
