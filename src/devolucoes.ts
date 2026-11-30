@@ -111,6 +111,13 @@ export function acoesDoVendedor(claim: any, vendedor: string): string[] {
   return (eu?.available_actions ?? []).map((a: any) => String(a.action)).filter(Boolean);
 }
 
+/** v1.22.0: caso que a MCS trata. Os do ML só entram quando alguém mexeu: bipou o pacote, trouxe para tratar,
+ *  pegou para a fila, conferiu a devolução ou fez qualquer ação (evento com autor que não é o Sistema).
+ *  `p` é o prefixo da tabela de ocorrências na consulta (ex.: "o."). */
+export const paraTratarSql = (p = "") => `(${p}origem != 'ml' OR ${p}tratar = 1 OR ${p}responsavel_id IS NOT NULL
+  OR ${p}id IN (SELECT ocorrencia_id FROM eventos WHERE autor IS NOT NULL AND autor != 'Sistema')
+  OR ${p}id IN (SELECT ocorrencia_id FROM devolucoes WHERE conferencia IS NOT NULL))`;
+
 // ---------- Banco ----------
 const FINAIS: StatusDevolucao[] = ["encerrada", "cancelada"];
 
@@ -478,9 +485,13 @@ export async function contestarDevolucao(
 }
 
 // ---------- Lista da aba Devoluções ----------
-export function listarDevolucoes(filtro: { status?: string; q?: string; pagina: number; porPagina: number; filaDe?: number | null }) {
+export function listarDevolucoes(filtro: { status?: string; q?: string; pagina: number; porPagina: number; filaDe?: number | null; vista?: string }) {
   const where: string[] = [];
   const args: (string | number)[] = [];
+  // v1.22.0: como a lista de ocorrências, "Para tratar" (padrão) ou "Acompanhando no ML"; a busca acha tudo
+  const usaVista = !(filtro.q ?? "").trim() && filtro.filaDe == null && filtro.vista !== "todas";
+  const PT = paraTratarSql("o.");
+  if (usaVista) where.push(filtro.vista === "acompanhando" ? `NOT ${PT}` : PT);
   if (filtro.status && filtro.status in STATUS_DEVOLUCAO) { where.push("d.status = ?"); args.push(filtro.status); }
   const q = (filtro.q ?? "").trim().slice(0, 80);
   if (q) {
@@ -513,7 +524,12 @@ export function listarDevolucoes(filtro: { status?: string; q?: string; pagina: 
       custo: tem_custo ? custo_centavos / 100 : null, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
   });
   const contagem: Record<string, number> = Object.fromEntries(Object.keys(STATUS_DEVOLUCAO).map((k) => [k, 0]));
-  const fila = filtro.filaDe != null ? "JOIN ocorrencias o ON o.id = d.ocorrencia_id WHERE o.responsavel_id = ?" : "";
-  for (const r of db.prepare(`SELECT d.status, COUNT(*) n FROM devolucoes d ${fila} GROUP BY d.status`).all(...(filtro.filaDe != null ? [filtro.filaDe] : [])) as { status: string; n: number }[]) contagem[r.status] = r.n;
-  return { itens, total, pagina: filtro.pagina, porPagina: filtro.porPagina, contagem, status: STATUS_DEVOLUCAO };
+  // Contadores: a fila do Atendimento, ou só "Para tratar" (v1.22.0)
+  const fila = filtro.filaDe != null ? "WHERE o.responsavel_id = ?" : `WHERE ${PT}`;
+  for (const r of db.prepare(`SELECT d.status, COUNT(*) n FROM devolucoes d JOIN ocorrencias o ON o.id = d.ocorrencia_id ${fila} GROUP BY d.status`).all(...(filtro.filaDe != null ? [filtro.filaDe] : [])) as { status: string; n: number }[]) contagem[r.status] = r.n;
+  const ABERTA = "d.status NOT IN ('encerrada','cancelada')";
+  const conta = (sql: string) => (db.prepare(`SELECT COUNT(*) n FROM devolucoes d JOIN ocorrencias o ON o.id = d.ocorrencia_id WHERE ${ABERTA} AND ${sql}`).get() as { n: number }).n;
+  const paraTratar = filtro.filaDe != null ? 0 : conta(PT);
+  const acompanhando = filtro.filaDe != null ? 0 : conta(`NOT ${PT}`);
+  return { itens, total, pagina: filtro.pagina, porPagina: filtro.porPagina, contagem, paraTratar, acompanhando, status: STATUS_DEVOLUCAO };
 }

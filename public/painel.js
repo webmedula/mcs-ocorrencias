@@ -21,7 +21,7 @@
   ];
   const DINHEIRO = { retained: "Retido pelo Mercado Livre", refunded: "Reembolsado ao comprador", available: "Liberado para você" };
 
-  const estado = { eu: null, meta: null, filtro: { q: "", canal: "", status: "", origem: "", responsavel: "", pendencia: "", vista: "tratar", pagina: 1 }, aberto: null, aba: "ocorrencias", msgResp: "", devFiltro: { q: "", status: "", pagina: 1 }, devMeta: null };
+  const estado = { eu: null, meta: null, filtro: { q: "", canal: "", status: "", origem: "", responsavel: "", pendencia: "", vista: "tratar", pagina: 1 }, aberto: null, aba: "ocorrencias", msgResp: "", devFiltro: { q: "", status: "", vista: "tratar", pagina: 1 }, devMeta: null };
 
   // ---------- utilidades ----------
   function h(tag, attrs, ...filhos) {
@@ -81,8 +81,16 @@
     abrirAba("ocorrencias");
   }
 
+  // v1.22.1: um quadro de caso só, que vai para a aba aberta (Ocorrências ou Devoluções), com o mesmo layout
+  function posicionarDetalhe(nome) {
+    const box = $("#detalhe");
+    const destino = nome === "devolucoes" ? $("#dv-duas") : $("#v-ocorrencias .duas");
+    if (box && destino && box.parentElement !== destino) destino.append(box);
+  }
+
   function abrirAba(nome) {
     estado.aba = nome;
+    if (nome === "devolucoes" || nome === "ocorrencias") posicionarDetalhe(nome);
     for (const b of document.querySelectorAll(".aba")) b.classList.toggle("ativa", b.dataset.aba === nome);
     for (const v of ["ocorrencias", "devolucoes", "equipe", "numeros", "conta", "esqueci", "redefinir"]) mostrar($("#v-" + v), v === nome);
     if (nome === "ocorrencias") { carregarLista().then(() => abrirDoHash()); }
@@ -133,6 +141,7 @@
     $("#p-info").textContent = `${d.total} ocorrência${d.total === 1 ? "" : "s"} · página ${d.pagina} de ${paginas}`;
     $("#p-ant").disabled = d.pagina <= 1;
     $("#p-prox").disabled = d.pagina >= paginas;
+    if (estado.aba === "devolucoes") carregarDevolucoes(); // v1.22.1: o caso aberto ao lado mudou
   }
 
   // Prazo do Mercado Livre: vermelho quando falta menos de 24 h
@@ -165,17 +174,16 @@
   }
 
   // v1.22.0: abas da lista: "Para tratar" (padrão) e "Acompanhando no ML"
-  function renderVistas(d) {
-    const box = $("#vistas");
+  function renderVistas(d, box = $("#vistas"), filtro = estado.filtro, recarregar = carregarLista) {
     if (!box) return;
     const equipe = estado.eu?.papel === "atendimento";
-    mostrar(box, !equipe && !estado.filtro.q);
+    mostrar(box, !equipe && !filtro.q);
     if (equipe) return;
     box.replaceChildren(...[["tratar", "Para tratar", d.paraTratar], ["acompanhando", "Acompanhando no ML", d.acompanhando]].map(([k, rot, n]) => {
-      const sel = (estado.filtro.vista || "tratar") === k;
+      const sel = (filtro.vista || "tratar") === k;
       const b = h("button", { type: "button", role: "tab", class: "vista" + (sel ? " sel" : ""), "aria-selected": String(sel) },
         rot, h("b", {}, String(n ?? 0)));
-      b.addEventListener("click", () => { estado.filtro.vista = k; estado.filtro.pagina = 1; carregarLista(); });
+      b.addEventListener("click", () => { filtro.vista = k; filtro.pagina = 1; recarregar(); });
       return b;
     }));
   }
@@ -211,7 +219,7 @@
   async function selecionar(protocolo, rolar = true) {
     estado.aberto = protocolo;
     history.replaceState(null, "", "#" + encodeURIComponent(protocolo));
-    for (const tr of document.querySelectorAll("#linhas tr")) tr.classList.toggle("sel", tr.dataset.p === protocolo);
+    for (const tr of document.querySelectorAll("#linhas tr, #dv-linhas tr")) tr.classList.toggle("sel", tr.dataset.p === protocolo);
     const r = await api("GET", "/ocorrencias/" + encodeURIComponent(protocolo));
     const box = $("#detalhe");
     box.replaceChildren();
@@ -583,13 +591,14 @@
 
   async function carregarDevolucoes() {
     const f = estado.devFiltro;
-    const r = await api("GET", "/devolucoes?" + new URLSearchParams({ q: f.q, status: f.status, pagina: String(f.pagina) }));
+    const r = await api("GET", "/devolucoes?" + new URLSearchParams({ q: f.q, status: f.status, vista: f.vista || "tratar", pagina: String(f.pagina) }));
     if (!r.ok) return;
     const d = r.json;
     if (!estado.devMeta) {
       for (const [k, v] of Object.entries(d.status)) $("#dv-status").append(h("option", { value: k }, v));
     }
     estado.devMeta = d;
+    renderVistas(d, $("#dv-vistas"), f, carregarDevolucoes);
     const kp = $("#dv-kpis");
     kp.replaceChildren();
     for (const k of ["aguardando_liberacao", "em_transito", "recebida", "em_contestacao", "nao_entregue"]) {
@@ -600,7 +609,7 @@
     const corpo = $("#dv-linhas");
     corpo.replaceChildren();
     for (const o of d.itens) {
-      const tr = h("tr", { class: "item-oc", tabindex: "0", role: "button", "aria-label": `Abrir ${o.protocolo}` },
+      const tr = h("tr", { class: "item-oc" + (o.protocolo === estado.aberto ? " sel" : ""), tabindex: "0", role: "button", "data-p": o.protocolo, "aria-label": `Abrir ${o.protocolo}` },
         h("td", {},
           o.produto?.foto ? h("img", { class: "mini-prod", src: "/api/admin/produto-img/" + o.produto.foto, alt: "", width: "44", height: "44", loading: "lazy" }) : null,
           h("strong", {}, o.protocolo, o.tipo ? h("span", { class: "sel-ml dev" }, o.tipo) : null),
@@ -609,13 +618,14 @@
         h("td", { class: "col-m" }, o.rastreio || "—"),
         h("td", {}, h("span", { class: "etiqueta dev-" + o.status }, d.status[o.status] || o.status)),
         h("td", { class: "col-m so-gerente" }, o.custo != null ? reaisTxt(o.custo) : "—"));
-      const abrir = () => { estado.aberto = null; location.hash = encodeURIComponent(o.protocolo); abrirAba("ocorrencias"); };
+      const abrir = () => selecionar(o.protocolo); // v1.22.1: abre ao lado, como na aba Ocorrências
       tr.addEventListener("click", abrir);
       tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrir(); } });
       corpo.append(tr);
     }
     $("#dv-vazio").textContent = estado.eu?.papel === "atendimento" && !estado.devFiltro.q
       ? "Nenhuma devolução na sua fila. Busque pelo protocolo, pedido, comprador ou rastreio para achar outra."
+      : !f.q && (f.vista || "tratar") === "tratar" ? "Nenhuma devolução para tratar agora. Bipe um pacote ou veja Acompanhando no ML."
       : "Nenhuma devolução encontrada.";
     mostrar($("#dv-vazio"), d.itens.length === 0);
     const paginas = Math.max(1, Math.ceil(d.total / d.porPagina));
@@ -1226,10 +1236,11 @@
     } catch { /* sem som */ }
   }
   function abrirBipado(protocolo) {
+    // v1.22.1: abre o caso ao lado, na própria aba Devoluções, já na conferência
     estado.bipado = protocolo;
-    estado.aberto = null;
-    location.hash = encodeURIComponent(protocolo);
-    abrirAba("ocorrencias");
+    estado.devFiltro.vista = "tratar";
+    if (estado.aba !== "devolucoes") abrirAba("devolucoes"); else carregarDevolucoes();
+    selecionar(protocolo);
   }
   $("#bipar").addEventListener("submit", async (ev) => {
     ev.preventDefault();

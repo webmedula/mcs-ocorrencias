@@ -43,6 +43,10 @@ describe("Para tratar x Acompanhando no ML", () => {
     expect(r.itens[0]).toMatchObject({ protocolo: ml.protocolo, devolucao: "recebida" });
     expect(protocolos(await lista("tratar"))).toContain(ml.protocolo);
     expect((db.prepare("SELECT status FROM devolucoes WHERE ocorrencia_id = ?").get(ml.id) as any).status).toBe("recebida");
+    // v1.22.1: e aparece em "Para tratar" na aba Devoluções
+    const dev = await (await s.painel("GET", "/devolucoes")).json();
+    expect(dev.itens.map((i: any) => i.protocolo)).toContain(ml.protocolo);
+    expect(dev.contagem.recebida).toBeGreaterThan(0);
   });
 
   it("botão Trazer para tratar e qualquer ação de alguém da equipe também trazem", async () => {

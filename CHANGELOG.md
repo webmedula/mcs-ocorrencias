@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.22.1 — 2026-11-30
+
+- **Aba Devoluções no mesmo layout da aba Ocorrências.** A lista fica à esquerda e o caso abre ao lado, com as abas Conferência e Detalhes do caso, sem trocar de tela. Bipar um pacote abre o caso ali mesmo, já na conferência.
+- **Mesma divisão "Para tratar" / "Acompanhando no ML"** nas devoluções: o funcionário vê só as bipadas, trazidas para tratar ou em que alguém já mexeu. Os contadores do topo contam só "Para tratar"; a busca acha qualquer devolução.
+
 ## v1.22.0 — 2026-11-30
 
 - **"Para tratar" e "Acompanhando no ML".** A maioria das reclamações e devoluções do ML não é tratada na empresa. A lista agora abre em **Para tratar**: ocorrências do site e casos do ML em que alguém da MCS mexeu (bipou o pacote, trouxe para tratar, pegou para a fila, conferiu a devolução, mudou status, escreveu nota ou mensagem). O resto do ML fica em **Acompanhando no ML**, inclusive reclamações com prazo de resposta, até alguém mexer.
