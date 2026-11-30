@@ -502,6 +502,7 @@ export function contaDa(ocId: number): any | null {
     custoTinyItens: (() => { try { return c.custo_tiny_json ? JSON.parse(c.custo_tiny_json) : []; } catch { return []; } })(),
     liquidoHoje: reais(c.liquido_centavos),
     totalMl: reais(totalMl), resultado: reais(resultado),
+    etiquetaPrevista: reais(c.etiqueta_prevista_centavos ?? null),
     pagamentoStatus: c.pagamento_status, liberado: c.liberado == null ? null : Boolean(c.liberado), liberacaoEm: c.liberacao_em,
     pendencia: c.pendencia_ml ?? "nenhuma", pendenciaRotulo: PENDENCIAS_ML[(c.pendencia_ml ?? "nenhuma") as PendenciaMl], pendenciaObs: c.pendencia_obs, pendenciaEm: c.pendencia_em,
     reputacaoAfetada: c.reputacao_afetada == null ? null : Boolean(c.reputacao_afetada), reputacaoOrigem: c.reputacao_origem,

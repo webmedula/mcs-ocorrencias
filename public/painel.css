@@ -247,3 +247,7 @@ fieldset.unidades .unidade small { color: var(--suave); font-weight: 400; }
 .resumo-custo { display: grid; gap: 4px; margin-top: 12px; padding: 10px 12px; background: #fff; border: 1px solid var(--borda); border-radius: 10px; font-size: .9rem; }
 .resumo-custo div { display: flex; justify-content: space-between; gap: 10px; }
 .resumo-custo .neg { color: #8a2412; } .resumo-custo .pos { color: #15613c; }
+.resumo-custo .linha-sub { color: var(--texto-2, #6b5f57); font-size: .85rem; }
+.resumo-custo .total { border-top: 1px solid var(--borda); padding-top: 6px; margin-top: 2px; font-weight: 600; }
+.dica-campo { margin: 4px 0 0; font-size: .82rem; color: var(--texto-2, #6b5f57); }
+.custos-venda .faixa.aviso-f { margin-top: 6px; }

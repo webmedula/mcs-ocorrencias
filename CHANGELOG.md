@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.21.5 — 2026-11-30
+
+- **Campo "Etiqueta da devolução" mais claro** (Custos desta venda). O rótulo diz que é só o frete de volta, não o Total do ML. O valor previsto pela mensagem do mediador aparece como sugestão no campo e numa dica embaixo. Um aviso aparece quando o valor digitado é igual ao Total do ML, à soma do frete de ida com a etiqueta, ou só ao frete de ida (que já estão na Conta da venda). Ex.: venda 187517559705, com 16,88 digitado o resultado ia para −R$ 35,12; o certo é 9,93.
+- O resumo do quadro mostra de onde vem o resultado: Total no Mercado Livre, custos da MCS e Resultado da venda para a MCS.
+- **Assunto dos casos do ML pelo motivo real.** Antes, todo motivo de código PDD virava "Produto com defeito ou danificado", inclusive o comprador que desistiu da compra. Agora a Central lê o nome e o detalhe do motivo no ML e escolhe o assunto: desistência da compra (novo assunto), defeito, diferente do anunciado, produto errado, não recebido ou atraso. Ex.: pedido 2000019656838876, "chegou em boas condições, mas o comprador não quer mais o produto" vira "Desistência da compra (arrependimento)".
+- Os casos já importados são corrigidos sozinhos, até 30 por sincronização, com uma nota no histórico. O quadro do ML mostra o motivo por extenso.
+
 ## v1.21.4 — 2026-11-30
 
 - **Correção: a conta da venda lançava "Cancelamento da tarifa de envio" que o ML não fez.** Na devolução, a Central deduzia os cancelamentos pela diferença entre o reembolso e o líquido do pagamento. Essa diferença sempre inclui o frete de ida, mas o ML nem sempre devolve o frete. Ex.: venda 187517559705, o ML cancelou só a tarifa de venda (+R$ 2,28) e cobrou o frete de ida (R$ 6,95) e a etiqueta de devolução (R$ 9,93): total −R$ 16,88. A Central mostrava −R$ 9,93 no ML e −R$ 21,22 para a MCS; agora mostra −R$ 16,88 e −R$ 28,17.

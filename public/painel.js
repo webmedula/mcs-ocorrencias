@@ -434,7 +434,7 @@
     const c = o.ml.claim || {};
     const linhas = [
       ["Reclamação", c.id], ["Tipo", TIPO_CLAIM[c.type] || c.type], ["Etapa", c.stage === "dispute" ? "Em disputa (mediação do ML)" : c.stage === "claim" ? "Reclamação (você pode resolver)" : c.stage],
-      ["Motivo", motivoMl(c.motivo || c.reason_id)], ["Situação", c.status === "closed" ? "Encerrada" : "Aberta"],
+      ["Motivo", c.motivo_detalhe || motivoMl(c.motivo || c.reason_id)], ["Situação", c.status === "closed" ? "Encerrada" : "Aberta"],
       ["Prazo", o.prazo_em ? fmt(o.prazo_em) : null],
     ].filter((x) => x[1]);
     const acoes = (c.acoes || []).map((a) => ACAO[a.action] || a.action);
@@ -657,7 +657,33 @@
     const c = d.custos || {};
     const campo = (id, rot, v, dica) => [h("label", { for: id }, rot, dica ? h("span", { class: "dica" }, " " + dica) : null), h("input", { type: "text", id, inputmode: "decimal", placeholder: "0,00", autocomplete: "off", value: emReais(v) })];
     // v1.21.0: "Custos desta venda", na aba Conferência (o reembolso, informativo, fica só na Conta da venda)
-    const [lFrete, iFrete] = campo("dv-frete", "Etiqueta da devolução (R$)", c.frete, c.freteOrigem === "ml" ? "(vindo do Mercado Livre)" : c.freteOrigem === "manual" ? "(digitado)" : "");
+    // v1.21.5: deixa claro que é só a etiqueta de volta (não o Total do ML, que já tem frete de ida e tarifas)
+    const [lFrete, iFrete] = campo("dv-frete", "Etiqueta da devolução (R$)", c.frete,
+      `(só o frete de volta, não o Total do ML)${c.freteOrigem === "ml" ? " · vindo do Mercado Livre" : c.freteOrigem === "manual" ? " · digitado" : ""}`);
+    const cv = o.conta || {};
+    const prevista = typeof cv.etiquetaPrevista === "number" ? cv.etiquetaPrevista : null;
+    if (prevista != null) iFrete.placeholder = emReais(prevista);
+    const dicaFrete = h("p", { class: "dica-campo" }, prevista != null
+      ? `Prevista pela mensagem do mediador: ${reaisTxt(prevista)}. O frete de ida e as tarifas já estão na Conta da venda.`
+      : "O frete de ida e as tarifas já estão na Conta da venda: aqui vai só a etiqueta da devolução.");
+    const alertaFrete = h("p", { class: "faixa aviso-f oculto", role: "alert" });
+    const conferirFrete = () => {
+      const v = lerReais(iFrete.value);
+      const cent = (x) => Math.round(Math.abs(x) * 100);
+      const ida = typeof cv.freteIda === "number" ? cv.freteIda : null;
+      let txt = "";
+      if (typeof v === "number" && !Number.isNaN(v) && v > 0) {
+        if (typeof cv.totalMl === "number" && cent(v) === cent(cv.totalMl))
+          txt = `Esse é o Total do ML desta venda, que já inclui o frete de ida e as tarifas. Digite só o valor da etiqueta da devolução${prevista != null ? ` (prevista: ${reaisTxt(prevista)})` : ""}.`;
+        else if (ida != null && prevista != null && cent(v) === cent(ida + prevista))
+          txt = `Esse valor soma o frete de ida (${reaisTxt(ida)}) com a etiqueta. O frete de ida já está na Conta da venda: digite só ${reaisTxt(prevista)}.`;
+        else if (ida != null && ida > 0 && cent(v) === cent(ida))
+          txt = `Esse é o frete de ida (${reaisTxt(ida)}), que já está na Conta da venda. Aqui vai só a etiqueta da devolução.`;
+      }
+      alertaFrete.textContent = txt; mostrar(alertaFrete, Boolean(txt));
+    };
+    iFrete.addEventListener("input", conferirFrete);
+    conferirFrete();
     const custoTiny = o.conta && o.conta.custoTiny != null ? o.conta.custoTiny : null;
     const [lPerda, iPerda] = campo("dv-perda", "Custo do produto perdido ou danificado (R$)", c.perda,
       c.perdaOrigem === "unidades" ? "(pelas unidades conferidas; pode mudar)" : custoTiny != null ? `(custo do pedido no Tiny: ${reaisTxt(custoTiny)})` : "");
@@ -665,13 +691,17 @@
     const [lRec, iRec] = campo("dv-rec", "Recuperado com o Mercado Livre (R$)", c.recuperado, "(desconta do custo)");
     const custoMsg = h("p", { class: "msg-ok oculto", role: "status" });
     const resultado = o.conta && typeof o.conta.resultado === "number" ? o.conta.resultado : null;
-    const resumoCusto = h("div", { class: "resumo-custo" },
-      h("div", {}, h("span", {}, "Custo desta devolução"), h("b", {}, c.total != null ? reaisTxt(c.total) : "—")),
-      resultado != null ? h("div", {}, h("span", {}, "Resultado da venda para a MCS"), h("b", { class: resultado < 0 ? "neg" : "pos" }, sinal(resultado))) : null);
+    // v1.21.5: mostra de onde vem o resultado (Total do ML + custos da MCS), para não parecer outro número
+    const custosMcs = typeof cv.totalMl === "number" && resultado != null ? Math.round((resultado - cv.totalMl) * 100) / 100 : null;
+    const resumoCusto = h("div", { class: "resumo-custo" }, [
+      h("div", {}, h("span", {}, "Custo desta devolução (campos acima)"), h("b", {}, c.total != null ? reaisTxt(c.total) : "—")),
+      typeof cv.totalMl === "number" ? h("div", { class: "linha-sub" }, h("span", {}, "Total no Mercado Livre (preço, tarifas, fretes e cancelamentos)"), h("b", { class: cv.totalMl < 0 ? "neg" : "pos" }, sinal(cv.totalMl))) : null,
+      custosMcs != null && custosMcs !== 0 ? h("div", { class: "linha-sub" }, h("span", {}, "Custos da MCS (produto, outros, recuperado)"), h("b", { class: custosMcs < 0 ? "neg" : "pos" }, sinal(custosMcs))) : null,
+      resultado != null ? h("div", { class: "total" }, h("span", {}, "Resultado da venda para a MCS"), h("b", { class: resultado < 0 ? "neg" : "pos" }, sinal(resultado))) : null].filter(Boolean));
     const formCusto = h("form", { class: "acao custos-venda", novalidate: true },
       h("h3", {}, "Custos desta venda"),
       h("p", { class: "aviso" }, "Entram na Conta da venda (aba Detalhes do caso)."),
-      lFrete, iFrete, lPerda, iPerda, lOutros, iOutros, lRec, iRec, resumoCusto, custoMsg,
+      lFrete, iFrete, dicaFrete, alertaFrete, lPerda, iPerda, lOutros, iOutros, lRec, iRec, resumoCusto, custoMsg,
       h("button", { type: "submit", class: "sec mini" }, "Salvar custos"));
     formCusto.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -762,7 +792,7 @@
     const custoLinha = c.custoProduto == null ? null : c.custoConta == null ? { info: c.custoProduto } : -c.custoConta;
     const grupo = (titulo, itens) => {
       const vis = itens.filter((x) => x[1] != null);
-      return vis.length ? [h("dt", { class: "grupo" }, titulo), h("dd", { class: "grupo" }, ""), ...vis.flatMap(([k, v, nota]) => [h("dt", { class: "sub" }, k, nota ? h("small", {}, nota) : null),
+      return vis.length ? [h("dt", { class: "grupo" }, titulo), h("dd", { class: "grupo" }, ""), ...vis.flatMap(([k, v, nota]) => [h("dt", { class: "linha-sub" }, k, nota ? h("small", {}, nota) : null),
         typeof v === "object" ? h("dd", { class: "fora" }, reaisTxt(v.info)) : h("dd", { class: v < 0 ? "neg" : "pos" }, sinal(v))])] : [];
     };
     const dl = h("dl", { class: "conta-dl" },
