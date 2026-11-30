@@ -9,6 +9,7 @@ import { completarPendentesTiny } from "./produtos.js";
 import { completarContas } from "./ml.js";
 import { completarCustosTiny } from "./custo.js";
 import { sincronizarFaturamento } from "./conta.js";
+import { montarRelatorioDevolucoes, textoRelatorioDevolucoes } from "./devolucoes.js";
 
 /** Rotinas automáticas (v1.3.0): alerta de prazo do Mercado Livre, resumo diário e backup do banco.
  *  v1.6.0: pesquisa de satisfação das ocorrências resolvidas.
@@ -111,6 +112,22 @@ async function resumoSeChegouAHora(): Promise<void> {
   await enviarResumo();
 }
 
+// ---------- Relatório de devoluções (v1.21.5): 9h e 17h, no lugar de um aviso por devolução ----------
+export async function relatorioDevolucoesSeChegouAHora(): Promise<boolean> {
+  const { data, hora } = agoraLocal();
+  const passou = config.devolucoesHoras.filter((h) => h <= hora).sort((a, b) => b - a)[0];
+  if (passou === undefined) return false;
+  const chave = `${data} ${passou}`;
+  if (estado("devolucoes_rel") === chave) return false;
+  gravarEstado("devolucoes_rel", chave); // grava antes: se falhar, não repete em loop
+  const desde = estado("devolucoes_rel_em") ?? null;
+  gravarEstado("devolucoes_rel_em", new Date().toISOString().slice(0, 19).replace("T", " "));
+  const texto = textoRelatorioDevolucoes(montarRelatorioDevolucoes(desde), passou);
+  if (!texto) return false; // nada a dizer: não incomoda
+  await enviarTelegram(texto);
+  return true;
+}
+
 // ---------- Backup diário ----------
 export function listarBackups(): { nome: string; bytes: number; criado: string }[] {
   if (!fs.existsSync(pastaBackups)) return [];
@@ -161,7 +178,7 @@ async function ciclo(): Promise<void> {
   try {
     // v1.10.6: cada etapa isolada; a falha de uma não impede as seguintes (ex.: a conta da venda)
     const etapas: [string, () => unknown][] = [
-      ["prazos", alertarPrazos], ["resumo", resumoSeChegouAHora], ["backup", backupSeFaltar],
+      ["prazos", alertarPrazos], ["resumo", resumoSeChegouAHora], ["devoluções", relatorioDevolucoesSeChegouAHora], ["backup", backupSeFaltar],
       ["pesquisas", enviarPesquisasPendentes], ["tiny", completarPendentesTiny], ["contas", () => completarContas()],
       ["custos tiny", () => completarCustosTiny()], ["faturamento", faturamentoSeFaltar], ["retenção", aplicarRetencao],
     ];

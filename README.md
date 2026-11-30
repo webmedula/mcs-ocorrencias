@@ -1,9 +1,9 @@
-# Central de Ocorrências — v1.21.5
+# Central de Ocorrências — v1.21.6
 
 Página única de reclamações para vários canais de venda: **Mercado Livre, Shopee, TikTok Shop e loja própria**.
 O cliente registra o problema, recebe um **protocolo** por e-mail e pode acompanhar o status. Você recebe o aviso no **Telegram** com os dados do pedido vindos do **Tiny**.
 
-> Versão atual: **1.21.5** (o histórico de mudanças está em `CHANGELOG.md` e o guia de deploy no Easypanel em `DEPLOY-EASYPANEL.md`).
+> Versão atual: **1.21.6** (o histórico de mudanças está em `CHANGELOG.md` e o guia de deploy no Easypanel em `DEPLOY-EASYPANEL.md`).
 
 ## Como funciona
 
@@ -110,7 +110,7 @@ Tabelas extras: `ml_conexao`, `ml_estados`, `ml_mensagens`, `ml_envios`.
 
 - **Esqueci minha senha** por e-mail (link de 1 hora, uso único).
 - **Modelos de resposta** com `{nome}`, `{protocolo}`, `{pedido}`.
-- **Telegram**: alerta de prazo do Mercado Livre (24 h e 6 h) e resumo diário (`RESUMO_HORA`).
+- **Telegram**: alerta de prazo do Mercado Livre (24 h e 6 h) , resumo diário (`RESUMO_HORA`) e relatório de devoluções (`DEVOLUCOES_HORAS`, padrão 9 e 17 h).
 - **Aba Números** e **QR codes por canal** (aba Equipe).
 - **Backup diário** do banco em `/data/backups` + download do banco e das fotos pelo gerente.
 

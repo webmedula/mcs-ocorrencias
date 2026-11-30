@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.21.6 — 2026-11-30
+
+- **Telegram: relatório de devoluções 2 vezes ao dia, no lugar de um aviso por devolução.** Às 9h e às 17h (horário de Brasília, `DEVOLUCOES_HORAS`) chega um resumo com as devoluções novas e as que chegaram desde o último relatório, e a lista das que precisam de ação: aguardando liberação, recebidas a conferir e as que não chegaram. Se não há nada, não manda. Os avisos de nova reclamação e de prazo continuam como estavam.
+
 ## v1.21.5 — 2026-11-30
 
 - **Campo "Etiqueta da devolução" mais claro** (Custos desta venda). O rótulo diz que é só o frete de volta, não o Total do ML. O valor previsto pela mensagem do mediador aparece como sugestão no campo e numa dica embaixo. Um aviso aparece quando o valor digitado é igual ao Total do ML, à soma do frete de ida com a etiqueta, ou só ao frete de ida (que já estão na Conta da venda). Ex.: venda 187517559705, com 16,88 digitado o resultado ia para −R$ 35,12; o certo é 9,93.
