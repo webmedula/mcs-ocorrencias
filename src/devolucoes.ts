@@ -1,7 +1,7 @@
 import { CONFERENCIAS, ESTADOS_UNIDADE, STATUS_DEVOLUCAO, UNIDADE_COM_PERDA, config, type Conferencia, type EstadoUnidade, type StatusDevolucao } from "./config.js";
 import { db } from "./db.js";
 import { MlErro, ml } from "./ml-api.js";
-import { enviarTelegram, esc } from "./notify.js";
+import { esc } from "./notify.js";
 
 /** Devoluções do Mercado Livre (v1.8.0): importa da API, calcula o status, guarda conferência e custos e contesta. */
 
@@ -193,8 +193,8 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
         db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
           .run(ocId, `Devolução importada do Mercado Livre: ${STATUS_DEVOLUCAO[status]}.`, "Sistema");
       })();
-      void avisar(oc, status, true);
-      return;
+      return; // v1.21.5: sem aviso por devolução; entra no relatório das 9h e 17h
+
     }
 
     db.prepare(
@@ -208,25 +208,47 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
     if (existente.status !== status) {
       db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
         .run(ocId, `Devolução: ${STATUS_DEVOLUCAO[status]}.`, "Sistema");
-      void avisar(oc, status, false);
     }
   } catch (e: any) {
     console.error(`[devolucao] reclamação ${claim?.id}: ${e?.message}`);
   }
 }
 
-async function avisar(oc: { protocolo: string; pedido: string; nome: string }, status: StatusDevolucao, nova: boolean): Promise<void> {
-  const titulo = nova ? "↩️ <b>Nova devolução no Mercado Livre</b>"
-    : status === "aguardando_liberacao" ? "↩️ <b>Devolução aguardando liberação</b>"
-    : status === "recebida" ? "📦 <b>Devolução recebida: conferir o produto</b>"
-    : status === "nao_entregue" ? "⚠️ <b>Devolução não chegou ao destino</b>"
-    : null;
-  if (!titulo) return;
-  const extra = nova && status === "aguardando_liberacao" ? "\nPrecisa liberar a devolução." : "";
-  await enviarTelegram(
-    `${titulo} <code>${esc(oc.protocolo)}</code>\nPedido: <code>${esc(oc.pedido)}</code> · ${esc(oc.nome)}\nSituação: ${esc(STATUS_DEVOLUCAO[status])}${extra}\n` +
-      `<a href="${esc(config.publicUrl)}/painel#${encodeURIComponent(oc.protocolo)}">Abrir no painel</a>`,
-  );
+// ---------- Relatório de devoluções no Telegram (v1.21.5: substitui o aviso a cada devolução) ----------
+type LinhaRel = { protocolo: string; pedido: string; nome: string };
+export function montarRelatorioDevolucoes(desde: string | null) {
+  const lista = (status: string) => db.prepare(
+    `SELECT o.protocolo, o.pedido, o.nome FROM devolucoes d JOIN ocorrencias o ON o.id = d.ocorrencia_id
+     WHERE d.status = ? ORDER BY d.atualizado_em LIMIT 50`,
+  ).all(status) as LinhaRel[];
+  const n = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as { n: number }).n;
+  const base = desde ?? "1970-01-01 00:00:00";
+  return {
+    novas: n("SELECT COUNT(*) n FROM devolucoes WHERE criado_em > ?", base),
+    chegaram: n("SELECT COUNT(DISTINCT ocorrencia_id) n FROM eventos WHERE autor = 'Sistema' AND criado_em > ? AND texto IN ('Devolução: Recebida, a conferir.', 'Devolução importada do Mercado Livre: Recebida, a conferir.')", base),
+    liberar: lista("aguardando_liberacao"),
+    conferir: lista("recebida"),
+    naoChegou: lista("nao_entregue"),
+    caminho: n("SELECT COUNT(*) n FROM devolucoes WHERE status IN ('liberada','em_transito')"),
+  };
+}
+
+export function textoRelatorioDevolucoes(r: ReturnType<typeof montarRelatorioDevolucoes>, hora: number): string | null {
+  if (!r.novas && !r.chegaram && !r.liberar.length && !r.conferir.length && !r.naoChegou.length) return null;
+  const link = (p: string) => `<a href="${esc(config.publicUrl)}/painel#${encodeURIComponent(p)}">${esc(p)}</a>`;
+  const bloco = (titulo: string, itens: LinhaRel[]) => itens.length
+    ? [titulo, ...itens.slice(0, 10).map((x) => `• ${link(x.protocolo)} · pedido <code>${esc(x.pedido)}</code> · ${esc(x.nome)}`),
+       ...(itens.length > 10 ? [`… e mais ${itens.length - 10}`] : [])]
+    : [];
+  return [
+    `↩️ <b>Devoluções — relatório das ${hora}h</b>`,
+    `Desde o último relatório: ${r.novas} nova(s) · ${r.chegaram} chegaram aqui`,
+    ...bloco(`⚠️ <b>Aguardando liberação: ${r.liberar.length}</b>`, r.liberar),
+    ...bloco(`📦 <b>Recebidas, a conferir: ${r.conferir.length}</b>`, r.conferir),
+    ...bloco(`🚫 <b>Não chegaram: ${r.naoChegou.length}</b>`, r.naoChegou),
+    r.caminho ? `🚚 A caminho: ${r.caminho}` : "",
+    `<a href="${esc(config.publicUrl)}/painel">Abrir o painel</a>`,
+  ].filter(Boolean).join("\n");
 }
 
 // ---------- Unidades do pedido no Tiny (v1.20.0) ----------

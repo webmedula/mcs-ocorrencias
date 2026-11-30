@@ -52,6 +52,8 @@ export const config = {
   mailFromDefinido: Boolean(env.MAIL_FROM?.trim()),
   // Rotinas (v1.3.0): fuso, hora do resumo diário (0-23; vazio/-1 = desligado), cópias de backup guardadas
   timezone: env.TZ_LOCAL ?? "America/Sao_Paulo",
+  // v1.21.5: horas do relatório de devoluções no Telegram (vazio desliga)
+  devolucoesHoras: (env.DEVOLUCOES_HORAS ?? "9,17").split(",").filter((x) => x.trim() !== "").map((x) => Number(x.trim())).filter((h) => Number.isInteger(h) && h >= 0 && h <= 23),
   resumoHora: env.RESUMO_HORA === undefined || env.RESUMO_HORA === "" ? 8 : Number(env.RESUMO_HORA),
   backupManter: Math.max(1, Number(env.BACKUP_MANTER ?? 14)),
   // Pesquisa de satisfação (v1.6.0): e-mail ao cliente N horas depois de a ocorrência ser resolvida

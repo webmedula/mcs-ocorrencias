@@ -110,7 +110,7 @@ Tabelas extras: `ml_conexao`, `ml_estados`, `ml_mensagens`, `ml_envios`.
 
 - **Esqueci minha senha** por e-mail (link de 1 hora, uso único).
 - **Modelos de resposta** com `{nome}`, `{protocolo}`, `{pedido}`.
-- **Telegram**: alerta de prazo do Mercado Livre (24 h e 6 h) e resumo diário (`RESUMO_HORA`).
+- **Telegram**: alerta de prazo do Mercado Livre (24 h e 6 h) , resumo diário (`RESUMO_HORA`) e relatório de devoluções (`DEVOLUCOES_HORAS`, padrão 9 e 17 h).
 - **Aba Números** e **QR codes por canal** (aba Equipe).
 - **Backup diário** do banco em `/data/backups` + download do banco e das fotos pelo gerente.
 
