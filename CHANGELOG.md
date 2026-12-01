@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.24.4 — 2026-12-01
+
+- **Etiqueta de volta lida na mediação da venda.** O envio de volta das devoluções sem reclamação não aparece em `/shipments` nem no pedido (diagnóstico da venda 2000019473474248: "achou" vazio), mas a venda tem uma mediação (cancelamento). A Central agora lê a devolução dessa mediação (`/post-purchase/v2/claims/ID/returns`) e liga o código do envio de volta ao caso, na sincronização e também na hora do bipe, quando ele não acha nada. Se der certo, o primeiro bipe já acha a venda.
+- O diagnóstico pela venda também consulta as mediações dela.
+
 ## v1.24.3 — 2026-12-01
 
 - **Lista do bipe inclui pacotes sem reclamação já recebidos.** Quando o caso já tinha sido aberto (pelo bipe da etiqueta de ida ou pela venda) e marcado como recebido, ele não aparecia na lista ao bipar a etiqueta de volta (ex.: MCS-20261201-T4DQPT, venda 2000019473474248, etiqueta 48608227567). Agora aparece, até a etiqueta ser ligada.

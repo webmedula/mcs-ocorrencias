@@ -9,7 +9,7 @@ vi.mock("../src/ml-api.js", async (orig) => ({
 
 import { ml } from "../src/ml-api.js";
 import { db } from "../src/db.js";
-import { buscarEntregasNaoRealizadas, envioVoltou, importarEnvioDevolvido, motivoEntregaFalhou } from "../src/ml.js";
+import { buscarEntregasNaoRealizadas, codigosDeVolta, ligarEtiquetasDeVolta, envioVoltou, importarEnvioDevolvido, motivoEntregaFalhou } from "../src/ml.js";
 import { calcularStatus, atualizarDevolucao } from "../src/devolucoes.js";
 
 const mlMock = ml as unknown as Mock;
@@ -28,6 +28,9 @@ mlMock.mockImplementation(async (caminho: string) => {
   if (caminho === "/shipments/48605953400") return { id: 48605953400, status: "delivered", sender_id: 777, order_id: 2000099000000007 };
   if (caminho === "/orders/2000099000000007") return { id: 2000099000000007, seller: { id: 99 }, buyer: { nickname: "Y" }, order_items: [], shipping: { id: 48449886900 } };
   if (caminho === "/shipments/48449886900") return { id: 48449886900, status: "not_delivered", substatus: "bad_address", sender_id: 99, order_id: 2000099000000007 };
+  if (caminho === "/orders/2000099000000201") return { id: 2000099000000201, mediations: [{ id: 5613713001 }], shipping: { id: 48490674801 } };
+  if (caminho === "/post-purchase/v2/claims/5613713001/returns") return { id: 777, status: "delivered",
+    shipments: [{ shipment_id: 48608227501, type: "return", tracking_number: null }], related_shipments: [{ id: 48490674801 }] };
   if (caminho.startsWith("/orders/search?")) return { results: [
     { id: 2000099000000101, status: "paid", tags: ["not_delivered"], shipping: { id: 46000000101 } },
     { id: 2000099000000102, status: "paid", tags: ["delivered"], shipping: { id: 46000000102 } },
@@ -111,6 +114,15 @@ describe("pacote devolvido sem reclamação (entrega não realizada)", () => {
     expect(await buscarEntregasNaoRealizadas("99")).toBe(0);
     expect(mlMock.mock.calls.filter(([c]) => String(c).startsWith("/shipments/")).length).toBe(0);
     expect(calcularStatus({ mlStatus: "entrega_a_caminho", envioStatus: "not_delivered", acoes: [], conferencia: null, contestacao: null })).toBe("em_transito");
+  });
+
+  it("lê a etiqueta de volta na devolução da mediação da venda (venda 2000019473474248, v1.24.4)", async () => {
+    const r = db.prepare("INSERT INTO ocorrencias (protocolo, canal, pedido, tipo, descricao, nome, email, origem) VALUES ('MCS-T-VOLTA', 'mercado_livre', '2000099000000201', 'nao_recebido', 'x', 'X', '', 'ml')").run();
+    const id = Number(r.lastInsertRowid);
+    db.prepare("INSERT INTO devolucoes (ocorrencia_id, origem, status, ml_status, envio_id) VALUES (?, 'entrega', 'recebida', 'entrega_nao_realizada', '48490674801')").run(id);
+    expect(await ligarEtiquetasDeVolta()).toBeGreaterThanOrEqual(1);
+    expect((db.prepare("SELECT codigo_volta FROM devolucoes WHERE ocorrencia_id = ?").get(id) as any).codigo_volta).toBe("48608227501");
+    expect(codigosDeVolta({ shipments: [{ shipment_id: 1 }, { id: 48490674801 }] }, "48490674801")).toEqual([]);
   });
 
   it("regras", () => {
