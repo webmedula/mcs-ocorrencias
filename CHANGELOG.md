@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.24.5 — 2026-12-01
+
+- **Lista do bipe mais fácil de usar.** Quando a etiqueta não é achada, a lista vem com as mais prováveis no alto (entrega não realizada que o ML já deu como devolvida ao vendedor, depois as que estão voltando, depois as já recebidas), a mais recente primeiro. Cada linha mostra o produto em destaque, o comprador, a venda, a situação da volta e a data. Tem um campo para filtrar por comprador, produto ou venda, e a lista rola dentro de uma caixa. O campo do número da venda fica no alto.
+- Casos novos de entrega não realizada guardam a data em que o pacote voltou, para essa ordem.
+
 ## v1.24.4 — 2026-12-01
 
 - **Etiqueta de volta lida na mediação da venda.** O envio de volta das devoluções sem reclamação não aparece em `/shipments` nem no pedido (diagnóstico da venda 2000019473474248: "achou" vazio), mas a venda tem uma mediação (cancelamento). A Central agora lê a devolução dessa mediação (`/post-purchase/v2/claims/ID/returns`) e liga o código do envio de volta ao caso, na sincronização e também na hora do bipe, quando ele não acha nada. Se der certo, o primeiro bipe já acha a venda.

@@ -220,6 +220,11 @@ body:not(.modo-equipe) .so-equipe { display: none !important; }
 .bp-opcoes button { text-align: left; }
 .bp-venda { display: flex; gap: 6px; }
 .bp-venda input { flex: 1; min-width: 0; }
+.bp-lista { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow-y: auto; }
+.bp-cand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 10px; font-weight: normal; }
+.bp-cand strong { font-size: 0.9em; }
+.bp-cand span { font-size: 0.8em; opacity: 0.8; }
+.bp-opcoes [hidden] { display: none !important; }
 .devolucao.bipado { box-shadow: 0 0 0 3px var(--laranja); }
 /* v1.19.0: ações do caso juntas e conta da venda recolhida */
 .acoes-caso { border: 1px solid var(--borda); border-radius: 12px; padding: 4px 14px 14px; margin: 14px 0 12px; }

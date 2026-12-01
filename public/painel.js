@@ -1282,17 +1282,34 @@
     const btVenda = h("button", { type: "button", class: "sec" }, "Ligar à venda");
     btVenda.addEventListener("click", () => { const v = venda.value.replace(/\D/g, ""); if (v) vincular({ pedido: v }); });
     venda.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); btVenda.click(); } });
+    // v1.24.5: lista com busca (comprador, produto, venda), situação da volta e data, as mais prováveis primeiro
+    const SITUACAO = (i) => i.origem !== "entrega" ? "reclamação no ML"
+      : i.devolucao === "recebida" ? "já marcada como recebida"
+      : i.ml_subtype === "returned" ? "ML diz: devolvida ao vendedor"
+      : /return/.test(i.ml_subtype || "") ? "ML diz: voltando" : "entrega não realizada";
+    const dataCurta = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ""); return m ? `${m[3]}/${m[2]}` : ""; };
+    const linhas = candidatos.map((i) => {
+      const b = h("button", { type: "button", class: "sec bp-cand" },
+        h("strong", {}, i.produto?.titulo || "Produto"),
+        h("span", {}, `${i.nome} · venda ${i.pedido} · ${SITUACAO(i)}${dataCurta(i.voltou_em) ? " · " + dataCurta(i.voltou_em) : ""}`));
+      b.addEventListener("click", () => vincular({ protocolo: i.protocolo }));
+      b.dataset.busca = `${i.nome} ${i.pedido} ${i.protocolo} ${i.produto?.titulo || ""}`.toLowerCase();
+      return b;
+    });
+    const filtro = h("input", { type: "search", placeholder: "Filtrar por comprador, produto ou venda" });
+    const vazio = h("p", { class: "aviso", hidden: true }, "Nenhuma com esse filtro.");
+    filtro.addEventListener("input", () => {
+      const t = filtro.value.trim().toLowerCase();
+      let n = 0;
+      for (const b of linhas) { const ok = !t || b.dataset.busca.includes(t); b.hidden = !ok; if (ok) n++; }
+      vazio.hidden = n > 0;
+    });
     return h("div", { class: "bp-opcoes" },
       h("p", { class: "aviso" }, candidatos.length
-        ? "É uma destas devoluções que ainda não chegaram? Clique nela para ligar a etiqueta. Ou digite o número da venda:"
+        ? `É uma destas ${candidatos.length} devoluções sem etiqueta de volta? As mais prováveis estão no alto. Clique nela para ligar a etiqueta, ou digite o número da venda:`
         : "Digite o número da venda deste pacote para ligar a etiqueta:"),
-      candidatos.map((i) => {
-        const b = h("button", { type: "button", class: "sec" },
-          `${i.protocolo} · ${i.nome} · venda ${i.pedido}${i.origem === "entrega" ? " · entrega não realizada" : ""}${i.produto?.titulo ? " · " + i.produto.titulo : ""}`);
-        b.addEventListener("click", () => vincular({ protocolo: i.protocolo }));
-        return b;
-      }),
-      h("div", { class: "bp-venda" }, venda, btVenda), saida);
+      h("div", { class: "bp-venda" }, venda, btVenda), saida,
+      ...(candidatos.length ? [filtro, vazio, h("div", { class: "bp-lista" }, linhas)] : []));
   }
   $("#bipar").addEventListener("submit", async (ev) => {
     ev.preventDefault();

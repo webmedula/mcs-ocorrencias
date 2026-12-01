@@ -930,10 +930,12 @@ async function abrirCasoEntregaFalhou(envio: any, pedido: string, vendedor: stri
     : `Pacote devolvido pelo Mercado Envios (${motivo}), sem reclamação no Mercado Livre. Bipado na MCS: devolução recebida, a conferir.`;
   const novaDevolucao = (ocId: number) => {
     db.prepare(
-      `INSERT INTO devolucoes (ocorrencia_id, origem, status, ml_status, ml_subtype, envio_id, envio_status, recebida_em, frete_revisto)
-       VALUES (?, 'entrega', ?, ?, ?, ?, ?, ${aCaminho ? "NULL" : "datetime('now')"}, ?)`,
+      `INSERT INTO devolucoes (ocorrencia_id, origem, status, ml_status, ml_subtype, envio_id, envio_status, recebida_em, frete_revisto, aberta_em)
+       VALUES (?, 'entrega', ?, ?, ?, ?, ?, ${aCaminho ? "NULL" : "datetime('now')"}, ?, datetime(?))`,
     ).run(ocId, aCaminho ? "em_transito" : "recebida", aCaminho ? "entrega_a_caminho" : "entrega_nao_realizada",
-      envio.substatus ?? null, String((volta ?? envio).id), (volta ?? envio).status ?? null, volta ? 0 : 1);
+      envio.substatus ?? null, String((volta ?? envio).id), (volta ?? envio).status ?? null, volta ? 0 : 1,
+      // v1.24.5: quando o pacote voltou (ou a entrega falhou), para ordenar a lista do bipe
+      envio.status_history?.date_returned ?? envio.status_history?.date_not_delivered ?? envio.status_history?.date_cancelled ?? null);
     if (!aCaminho) db.prepare("UPDATE ocorrencias SET tratar = 1, atualizado_em = datetime('now') WHERE id = ?").run(ocId);
     db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)").run(ocId, textoEvento, autor);
   };
