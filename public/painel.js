@@ -1,7 +1,7 @@
 // Central de Ocorrências v1.13.0 — painel interno
 (function () {
   const $ = (s) => document.querySelector(s);
-  const DESFECHOS_ML = ["em_analise", "disputa_ganha", "disputa_perdida", "finalizado_sem_disputa"];
+  const DESFECHOS_ML = ["em_analise", "chat_ml", "disputa_ganha", "disputa_perdida", "finalizado_sem_disputa"];
   const STATUS_INT = { nova: "Nova", em_analise: "Em análise", aguardando_cliente: "Aguardando cliente", resolvida: "Resolvida" };
   const PAPEL = { gerente: "Gerente", atendimento: "Atendimento" };
   const CONFERENCIA = {

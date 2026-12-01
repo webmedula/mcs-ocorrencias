@@ -1,4 +1,4 @@
-# API do Gerente IA — Central de Ocorrências v1.23.4
+# API do Gerente IA — Central de Ocorrências v1.23.5
 
 Documento para configurar o serviço **mcs-gerente** (ou qualquer automação) para consultar a Central.
 
