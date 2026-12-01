@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.24.0 — 2026-12-01
+
+- **Entregas não realizadas entram sozinhas na Central.** A cada sincronização, a Central olha as vendas dos últimos 45 dias marcadas pelo ML como "não entregue" (ou canceladas com o pacote já enviado) e abre o caso de devolução sem reclamação, em "Em trânsito". Cada venda é consultada até ter resposta final, sem repetir.
+- **Bipe de etiqueta que o ML não mostra.** A etiqueta colada no pacote que volta nem sempre é um envio que a API do ML devolve (ex.: 48605953439 dá 404). Quando o bipe não acha nada, o painel lista as devoluções que ainda não chegaram e um campo para o número da venda. Clicando no caso (ou digitando a venda), a etiqueta fica ligada à devolução, que vira "Recebida, a conferir". Os próximos bipes da mesma etiqueta acham o caso direto.
+
 ## v1.23.5 — 2026-12-01
 
 - **Desfecho "Chat aberto com o Mercado Livre"** nos casos do ML, para quando foi preciso abrir chat com o ML. Fica junto de "Em análise", "Disputa ganha", "Disputa perdida" e "Finalizado (sem disputa)".

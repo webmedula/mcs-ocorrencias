@@ -88,6 +88,8 @@ export function calcularStatus(i: EntradaStatus): StatusDevolucao {
   if (e === "cancelled") return "cancelada";
   // v1.23.0: pacote que voltou sem reclamação (entrega não realizada) só existe depois de bipado na MCS
   if (s === "entrega_nao_realizada") return i.conferencia ? "conferida" : "recebida";
+  // v1.24.0: entrega não realizada achada na sincronização: o pacote ainda está voltando
+  if (s === "entrega_a_caminho") return i.conferencia ? "conferida" : "em_transito";
   if (s === "delivered" || e === "delivered") return i.conferencia ? "conferida" : "recebida";
   if (s === "not_delivered" || e === "not_delivered") return "nao_entregue";
   if (s === "shipped" || e === "shipped") return "em_transito";

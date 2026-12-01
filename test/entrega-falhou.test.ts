@@ -9,7 +9,7 @@ vi.mock("../src/ml-api.js", async (orig) => ({
 
 import { ml } from "../src/ml-api.js";
 import { db } from "../src/db.js";
-import { envioVoltou, importarEnvioDevolvido, motivoEntregaFalhou } from "../src/ml.js";
+import { buscarEntregasNaoRealizadas, envioVoltou, importarEnvioDevolvido, motivoEntregaFalhou } from "../src/ml.js";
 import { calcularStatus, atualizarDevolucao } from "../src/devolucoes.js";
 
 const mlMock = ml as unknown as Mock;
@@ -28,6 +28,12 @@ mlMock.mockImplementation(async (caminho: string) => {
   if (caminho === "/shipments/48605953400") return { id: 48605953400, status: "delivered", sender_id: 777, order_id: 2000099000000007 };
   if (caminho === "/orders/2000099000000007") return { id: 2000099000000007, seller: { id: 99 }, buyer: { nickname: "Y" }, order_items: [], shipping: { id: 48449886900 } };
   if (caminho === "/shipments/48449886900") return { id: 48449886900, status: "not_delivered", substatus: "bad_address", sender_id: 99, order_id: 2000099000000007 };
+  if (caminho.startsWith("/orders/search?")) return { results: [
+    { id: 2000099000000101, status: "paid", tags: ["not_delivered"], shipping: { id: 46000000101 } },
+    { id: 2000099000000102, status: "paid", tags: ["delivered"], shipping: { id: 46000000102 } },
+    { id: 2000099000000103, status: "cancelled", tags: [], shipping: { id: 46000000005 } },
+  ] };
+  if (caminho === "/shipments/46000000101") return { id: 46000000101, status: "not_delivered", substatus: "bad_address", sender_id: 99, order_id: 2000099000000101 };
   if (caminho.startsWith("/orders/")) return { id: Number(caminho.split("/")[2]), buyer: { nickname: "COMPRADOR TESTE" }, order_items: [] };
   throw Object.assign(new Error("não encontrado"), { status: 404 });
 });
@@ -91,6 +97,20 @@ describe("pacote devolvido sem reclamação (entrega não realizada)", () => {
     const nada = await importarEnvioDevolvido(["99999999999"], "Func");
     expect(nada.id).toBeNull();
     expect(nada.aviso).toMatch(/99999999999: o ML respondeu 404/);
+  });
+
+  it("acha nas vendas recentes a entrega não realizada e abre o caso em trânsito, uma vez só (v1.24.0)", async () => {
+    expect(await buscarEntregasNaoRealizadas("99")).toBe(1);
+    const o = db.prepare("SELECT id, tratar FROM ocorrencias WHERE pedido = '2000099000000101'").get() as any;
+    expect(o.tratar).toBe(0);
+    const d = db.prepare("SELECT status, ml_status, recebida_em FROM devolucoes WHERE ocorrencia_id = ?").get(o.id) as any;
+    expect(d).toMatchObject({ status: "em_transito", ml_status: "entrega_a_caminho", recebida_em: null });
+    // venda entregue não é consultada; cancelada antes de sair fica como vista; nada duplica
+    expect((db.prepare("SELECT COUNT(*) n FROM ocorrencias WHERE pedido IN ('2000099000000102','2000099000000103')").get() as any).n).toBe(0);
+    mlMock.mockClear();
+    expect(await buscarEntregasNaoRealizadas("99")).toBe(0);
+    expect(mlMock.mock.calls.filter(([c]) => String(c).startsWith("/shipments/")).length).toBe(0);
+    expect(calcularStatus({ mlStatus: "entrega_a_caminho", envioStatus: "not_delivered", acoes: [], conferencia: null, contestacao: null })).toBe("em_transito");
   });
 
   it("regras", () => {

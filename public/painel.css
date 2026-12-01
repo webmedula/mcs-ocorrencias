@@ -218,6 +218,8 @@ body:not(.modo-equipe) .so-equipe { display: none !important; }
 .bp-erro { background: #fde8e8; color: #8a1c1c; padding: 10px 14px; border-radius: 10px; font-weight: 600; }
 .bp-opcoes { display: flex; flex-direction: column; gap: 6px; }
 .bp-opcoes button { text-align: left; }
+.bp-venda { display: flex; gap: 6px; }
+.bp-venda input { flex: 1; min-width: 0; }
 .devolucao.bipado { box-shadow: 0 0 0 3px var(--laranja); }
 /* v1.19.0: ações do caso juntas e conta da venda recolhida */
 .acoes-caso { border: 1px solid var(--borda); border-radius: 12px; padding: 4px 14px 14px; margin: 14px 0 12px; }

@@ -568,7 +568,10 @@ function marcarBipado(id: number, devolucao: string, autor: string): boolean {
   db.transaction(() => {
     const ja = (db.prepare("SELECT tratar FROM ocorrencias WHERE id = ?").get(id) as { tratar: number }).tratar;
     if (!ja) db.prepare("UPDATE ocorrencias SET tratar = 1, atualizado_em = datetime('now') WHERE id = ?").run(id);
-    if (chegou) db.prepare("UPDATE devolucoes SET status = 'recebida', recebida_em = COALESCE(recebida_em, datetime('now')), atualizado_em = datetime('now') WHERE ocorrencia_id = ?").run(id);
+    if (chegou) db.prepare(
+      `UPDATE devolucoes SET status = 'recebida', recebida_em = COALESCE(recebida_em, datetime('now')), atualizado_em = datetime('now'),
+         ml_status = CASE WHEN ml_status = 'entrega_a_caminho' THEN 'entrega_nao_realizada' ELSE ml_status END
+       WHERE ocorrencia_id = ?`).run(id);
     if (!ja || chegou)
       db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
         .run(id, chegou ? "Pacote bipado na MCS: devolução recebida, a conferir." : "Pacote bipado na MCS: trazido para tratar.", autor);
@@ -587,11 +590,11 @@ admin.get("/bipar", async (req, res) => {
        FROM ocorrencias o LEFT JOIN devolucoes d ON d.ocorrencia_id = o.id
        WHERE o.anonimizada = 0 AND (
          UPPER(o.protocolo) IN (${marcas}) OR o.pedido IN (${marcas}) OR o.ml_claim_id IN (${marcas})
-         OR d.envio_id IN (${marcas}) OR d.return_id IN (${marcas}) OR UPPER(d.rastreio) IN (${marcas})
+         OR d.envio_id IN (${marcas}) OR d.return_id IN (${marcas}) OR UPPER(d.rastreio) IN (${marcas}) OR d.codigo_volta IN (${marcas})
          OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id IN (${marcas})) OR o.id = ?)
        ORDER BY (d.id IS NULL), o.criado_em DESC LIMIT 10`,
     )
-    .all(...Array(7).fill(codigos).flat(), extra) as any[];
+    .all(...Array(8).fill(codigos).flat(), extra) as any[];
   let achados = buscar();
   let aviso: string | null = null;
   let novo = false;
@@ -606,7 +609,12 @@ admin.get("/bipar", async (req, res) => {
       aviso = `Não consegui consultar o Mercado Livre: ${String(e?.message ?? e).slice(0, 150)}`;
     }
   }
-  const itens = achados.map((r: any) => {
+  const itens = achados.map((r: any) => itemDoBipe(r, req));
+  // v1.24.0: nada achado: mostra as devoluções sem reclamação que ainda não chegaram, para a equipe apontar qual é o pacote
+  res.json({ codigos, itens, aviso, novo, candidatos: itens.length ? [] : candidatosDoBipe() });
+});
+
+function itemDoBipe(r: any, req: express.Request) {
     // v1.22.0: pacote de devolução bipado chegou à MCS: vai para "Para tratar", em "Recebida, a conferir"
     if (r.devolucao) {
       const chegou = marcarBipado(r.id, r.devolucao, nomeDoAtor(req.ator!));
@@ -615,8 +623,51 @@ admin.get("/bipar", async (req, res) => {
     const { produto_json, id: _id, ...resto } = r;
     const p = produtosDe(produto_json)[0];
     return { ...resto, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
+}
+
+/** Devoluções que ainda não chegaram e não têm etiqueta de volta conhecida: entregas não realizadas primeiro. */
+function candidatosDoBipe() {
+  return (db.prepare(
+    `SELECT o.protocolo, o.nome, o.pedido, d.status AS devolucao, o.produto_json, d.origem
+     FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id
+     WHERE o.anonimizada = 0 AND d.codigo_volta IS NULL AND d.status IN ('em_transito', 'nao_entregue', 'liberada')
+     ORDER BY (d.origem = 'entrega') DESC, o.criado_em DESC LIMIT 15`,
+  ).all() as any[]).map(({ produto_json, ...r }) => {
+    const p = produtosDe(produto_json)[0];
+    return { ...r, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
   });
-  res.json({ codigos, itens, aviso, novo });
+}
+
+// v1.24.0: liga a etiqueta bipada a uma devolução (escolhida na lista ou pelo número da venda) e marca como recebida.
+// Próximos bipes da mesma etiqueta acham o caso direto.
+admin.post("/bipar/vincular", async (req, res) => {
+  const codigo = String(req.body?.codigo ?? "").replace(/\D/g, "").slice(0, 20);
+  const protocolo = String(req.body?.protocolo ?? "").trim().toUpperCase().slice(0, 20);
+  const pedido = String(req.body?.pedido ?? "").replace(/\D/g, "").slice(0, 20);
+  if (!codigo) return res.status(400).json({ erro: "Bipe a etiqueta antes de vincular." });
+  if (!protocolo && !pedido) return res.status(400).json({ erro: "Escolha o caso ou digite o número da venda." });
+  const achar = () => db.prepare(
+    `SELECT o.id, o.protocolo, o.nome, o.pedido, o.origem, o.status, d.status AS devolucao, d.conferencia, o.produto_json, d.codigo_volta
+     FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id
+     WHERE o.anonimizada = 0 AND (${protocolo ? "UPPER(o.protocolo) = ?" : "o.pedido = ?"}) ORDER BY o.criado_em DESC LIMIT 1`,
+  ).get(protocolo || pedido) as any;
+  let r = achar();
+  let aviso: string | null = null;
+  if (!r && pedido) {
+    try {
+      const imp = await importarEnvioDevolvido([pedido], nomeDoAtor(req.ator!));
+      aviso = imp.aviso;
+      if (imp.id) r = achar();
+    } catch (e: any) { aviso = `Não consegui consultar o Mercado Livre: ${String(e?.message ?? e).slice(0, 150)}`; }
+  }
+  if (!r) return res.status(404).json({ erro: aviso ?? "Não achei devolução para esta venda." });
+  if (!r.codigo_volta) {
+    db.prepare("UPDATE devolucoes SET codigo_volta = ? WHERE ocorrencia_id = ?").run(codigo, r.id);
+    db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
+      .run(r.id, `Etiqueta ${codigo} ligada a esta devolução no bipe.`, nomeDoAtor(req.ator!));
+  }
+  const { codigo_volta: _c, ...linha } = r;
+  res.json({ codigos: [codigo], itens: [itemDoBipe(linha, req)], aviso: null, novo: false, candidatos: [] });
 });
 
 // v1.23.4: diagnóstico de um código bipado (o que o ML devolve), só gerente

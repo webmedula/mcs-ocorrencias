@@ -39,4 +39,25 @@ describe("bipar pacote", () => {
     expect((await bipar("99999999999")).itens).toEqual([]);
     expect((await s.painel("GET", "/bipar?codigo=")).status).toBe(400);
   });
+
+  it("etiqueta que o ML não mostra: lista as que não chegaram e liga a etiqueta ao caso escolhido (v1.24.0)", async () => {
+    const prot = await novaOcorrencia(s.url, { pedido: "2000019999000001" });
+    const id = (db.prepare("SELECT id FROM ocorrencias WHERE protocolo = ?").get(prot) as { id: number }).id;
+    db.prepare("UPDATE ocorrencias SET origem = 'ml' WHERE id = ?").run(id);
+    db.prepare("INSERT INTO devolucoes (ocorrencia_id, origem, status, ml_status, envio_id) VALUES (?, 'entrega', 'em_transito', 'entrega_a_caminho', '48449886999')").run(id);
+    const r = await bipar("48605953439");
+    expect(r.itens).toEqual([]);
+    expect(r.candidatos[0].protocolo).toBe(prot);
+    const v = await (await s.painel("POST", "/bipar/vincular", { codigo: "48605953439", protocolo: prot })).json();
+    expect(v.itens[0].protocolo).toBe(prot);
+    const d = db.prepare("SELECT status, ml_status, codigo_volta, recebida_em FROM devolucoes WHERE ocorrencia_id = ?").get(id) as any;
+    expect(d).toMatchObject({ status: "recebida", ml_status: "entrega_nao_realizada", codigo_volta: "48605953439" });
+    expect(d.recebida_em).toBeTruthy();
+    // próximo bipe acha direto e ela sai da lista de candidatas
+    expect((await bipar("48605953439")).itens.map((i: any) => i.protocolo)).toEqual([prot]);
+    expect((await bipar("99999999998")).candidatos.map((i: any) => i.protocolo)).not.toContain(prot);
+    // pela venda também
+    expect((await s.painel("POST", "/bipar/vincular", { codigo: "48605953439", pedido: "2000019999000001" })).status).toBe(200);
+    expect((await s.painel("POST", "/bipar/vincular", { codigo: "48605953439" })).status).toBe(400);
+  });
 });
