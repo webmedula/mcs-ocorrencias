@@ -148,3 +148,12 @@ describe("v1.10.6: faturamento descontado do pagamento ou cobrado à parte", () 
 
 let k = 0;
 function id0() { return ++k; }
+
+describe("etiqueta prevista pelo ML (v1.23.3)", () => {
+  it("o custo do envio de volta informado pelo ML não entra no total (venda 2000019417381108)", () => {
+    const id = caso({ preco_centavos: 5500, tarifa_centavos: 605, frete_ida_centavos: 865, reembolso_centavos: 5500, pagamento_status: "refunded",
+      estorno_tarifa_pag_centavos: 605, estorno_envio_pag_centavos: 865 }, { status: "recebida" });
+    db.prepare("UPDATE devolucoes SET frete_ml_centavos = 4090 WHERE ocorrencia_id = ?").run(id);
+    expect(contaDa(id)).toMatchObject({ etiqueta: null, etiquetaMl: 40.9, totalMl: 0 });
+  });
+});

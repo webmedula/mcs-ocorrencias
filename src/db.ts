@@ -379,3 +379,13 @@ if (!colunasDev120.includes("perda_origem")) {
   const cols = (db.prepare("PRAGMA table_info(devolucoes)").all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes("frete_revisto")) db.exec("ALTER TABLE devolucoes ADD COLUMN frete_revisto INTEGER NOT NULL DEFAULT 0");
 }
+
+// v1.23.3: o custo do envio de volta informado pelo ML vira só previsão (o ML nem sempre cobra). Sai de frete_centavos,
+// que fica só com o que a equipe digita; a conta usa a etiqueta cobrada no faturamento ou a digitada.
+{
+  const cols = (db.prepare("PRAGMA table_info(devolucoes)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("frete_ml_centavos")) {
+    db.exec("ALTER TABLE devolucoes ADD COLUMN frete_ml_centavos INTEGER");
+    db.exec("UPDATE devolucoes SET frete_ml_centavos = frete_centavos, frete_centavos = NULL, frete_origem = NULL WHERE frete_origem = 'ml'");
+  }
+}

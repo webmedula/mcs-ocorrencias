@@ -432,8 +432,8 @@ export function contaDa(ocId: number): any | null {
   const lanc = lancamentosDoPedido(c.pedido, [c.envio_ida_id, envioVolta]);
   const soma = (cat: Categoria) => lanc.filter((l) => l.categoria === cat).reduce((t, l) => t + l.valor_centavos, 0);
   // Custos lançados na devolução (v1.10.2): entram aqui, para a conta ter tudo num lugar só
-  const dev = db.prepare("SELECT status, conferencia, frete_centavos, frete_origem, perda_centavos, outros_centavos, recuperado_centavos FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as
-    { status: string; conferencia: string | null; frete_centavos: number | null; frete_origem: string | null; perda_centavos: number | null; outros_centavos: number | null; recuperado_centavos: number | null } | undefined;
+  const dev = db.prepare("SELECT status, conferencia, frete_centavos, frete_origem, frete_ml_centavos, perda_centavos, outros_centavos, recuperado_centavos FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as
+    { status: string; conferencia: string | null; frete_centavos: number | null; frete_origem: string | null; frete_ml_centavos: number | null; perda_centavos: number | null; outros_centavos: number | null; recuperado_centavos: number | null } | undefined;
   const etiquetaConfirmada = lanc.some((l) => l.categoria === "etiqueta_devolucao") ? soma("etiqueta_devolucao") : null;
   const freteDevolucao = dev && dev.status !== "cancelada" ? dev.frete_centavos ?? null : null;
   const etiqueta = etiquetaConfirmada ?? freteDevolucao ?? c.etiqueta_prevista_centavos ?? null;
@@ -510,6 +510,8 @@ export function contaDa(ocId: number): any | null {
     liquidoHoje: reais(c.liquido_centavos),
     totalMl: reais(totalMl), resultado: reais(resultado),
     etiquetaPrevista: reais(c.etiqueta_prevista_centavos ?? null),
+    // v1.23.3: custo do envio de volta informado pelo ML (previsão, não entra no total)
+    etiquetaMl: dev && dev.status !== "cancelada" ? reais(dev.frete_ml_centavos ?? null) : null,
     pagamentoStatus: c.pagamento_status, liberado: c.liberado == null ? null : Boolean(c.liberado), liberacaoEm: c.liberacao_em,
     pendencia: c.pendencia_ml ?? "nenhuma", pendenciaRotulo: PENDENCIAS_ML[(c.pendencia_ml ?? "nenhuma") as PendenciaMl], pendenciaObs: c.pendencia_obs, pendenciaEm: c.pendencia_em,
     reputacaoAfetada: c.reputacao_afetada == null ? null : Boolean(c.reputacao_afetada), reputacaoOrigem: c.reputacao_origem,

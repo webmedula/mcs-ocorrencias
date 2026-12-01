@@ -120,15 +120,13 @@ export function custoDoEnvio(resp: any, vendedor?: string | null): number | null
 /** v1.22.4: relê uma vez o custo do envio de cada devolução (inclusive as encerradas), com a regra nova acima. */
 export async function refazerFretesDevolucao(vendedor: string, max = 30): Promise<number> {
   const linhas = db.prepare(
-    `SELECT ocorrencia_id, envio_id FROM devolucoes WHERE frete_revisto = 0 AND envio_id IS NOT NULL
-       AND (frete_origem IS NULL OR frete_origem = 'ml') LIMIT ?`,
+    `SELECT ocorrencia_id, envio_id FROM devolucoes WHERE frete_revisto = 0 AND envio_id IS NOT NULL LIMIT ?`,
   ).all(max) as { ocorrencia_id: number; envio_id: string }[];
   let n = 0;
   for (const l of linhas) {
     try {
       const c = custoDoEnvio(await ml(`/shipments/${encodeURIComponent(l.envio_id)}/costs`), vendedor);
-      db.prepare("UPDATE devolucoes SET frete_centavos = ?, frete_origem = ?, frete_revisto = 1 WHERE ocorrencia_id = ?")
-        .run(c, c == null ? null : "ml", l.ocorrencia_id);
+      db.prepare("UPDATE devolucoes SET frete_ml_centavos = ?, frete_revisto = 1 WHERE ocorrencia_id = ?").run(c, l.ocorrencia_id);
       n++;
     } catch (e: any) {
       console.error(`[devolucao] custo do envio ${l.envio_id}: ${e?.message}`);
@@ -195,17 +193,15 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
       { protocolo: string; pedido: string; nome: string; produto_json: string | null } | undefined;
     if (!oc) return;
 
-    // Frete da devolução (a menos que a equipe já tenha digitado)
-    let frete: number | null = existente?.frete_centavos ?? null;
-    let freteOrigem: string | null = existente?.frete_origem ?? null;
-    if (freteOrigem !== "manual" && r.envioId) {
-      try {
-        const c = custoDoEnvio(await ml(`/shipments/${encodeURIComponent(r.envioId)}/costs`), vendedor);
-        if (c != null) { frete = c; freteOrigem = "ml"; }
-        else if (freteOrigem === "ml") { frete = null; freteOrigem = null; }
-      } catch (e: any) {
-        console.error(`[devolucao] custo do envio ${r.envioId}: ${e?.message}`);
-      }
+    // Frete da devolução: só o que a equipe digitou. v1.23.3: o custo do envio de volta que o ML informa é só uma
+    // previsão (frete_ml_centavos): o ML nem sempre cobra (ex.: venda 2000019417381108, informa 40,90 e não cobrou).
+    // Na conta da venda a etiqueta entra quando aparece cobrada no faturamento ("Tarifa de devolução") ou digitada.
+    const frete: number | null = existente?.frete_origem === "manual" ? existente.frete_centavos ?? null : null;
+    const freteOrigem: string | null = frete != null ? "manual" : null;
+    let freteMl: number | null = existente?.frete_ml_centavos ?? null;
+    if (r.envioId) {
+      try { freteMl = custoDoEnvio(await ml(`/shipments/${encodeURIComponent(r.envioId)}/costs`), vendedor); }
+      catch (e: any) { console.error(`[devolucao] custo do envio ${r.envioId}: ${e?.message}`); }
     }
     // Reembolso: devolução total = valor dos produtos (estimativa). A equipe pode corrigir.
     let reembolso: number | null = existente?.reembolso_centavos ?? null;
@@ -229,11 +225,11 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
         db.prepare(
           `INSERT INTO devolucoes (ocorrencia_id, claim_id, return_id, status, ml_status, ml_subtype, ml_tipo, dinheiro, envio_id, envio_status,
              rastreio, previsao_em, aberta_em, enviada_em, recebida_em, fechada_em, reembolso_em, acoes_json,
-             frete_centavos, frete_origem, reembolso_centavos, reembolso_origem, ml_json)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+             frete_centavos, frete_origem, reembolso_centavos, reembolso_origem, ml_json, frete_ml_centavos)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         ).run(ocId, claimId, r.returnId, status, r.mlStatus, r.subtype, r.tipo, r.dinheiro, r.envioId, r.envioStatus,
           r.rastreio, r.previsaoEm, r.abertaEm, r.enviadaEm, r.recebidaEm, r.fechadaEm, r.reembolsoEm, JSON.stringify(acoes),
-          frete, freteOrigem, reembolso, reembolsoOrigem, resumo);
+          frete, freteOrigem, reembolso, reembolsoOrigem, resumo, freteMl);
         db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
           .run(ocId, `Devolução importada do Mercado Livre: ${STATUS_DEVOLUCAO[status]}.`, "Sistema");
       })();
@@ -244,11 +240,11 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
     db.prepare(
       `UPDATE devolucoes SET status = ?, ml_status = ?, ml_subtype = ?, ml_tipo = ?, dinheiro = ?, envio_id = ?, envio_status = ?, rastreio = ?,
          previsao_em = ?, aberta_em = ?, enviada_em = ?, recebida_em = ?, fechada_em = ?, reembolso_em = ?, acoes_json = ?, return_id = ?,
-         frete_centavos = ?, frete_origem = ?, reembolso_centavos = ?, reembolso_origem = ?, ml_json = ?, atualizado_em = datetime('now')
+         frete_centavos = ?, frete_origem = ?, reembolso_centavos = ?, reembolso_origem = ?, ml_json = ?, frete_ml_centavos = ?, atualizado_em = datetime('now')
        WHERE id = ?`,
     ).run(status, r.mlStatus, r.subtype, r.tipo, r.dinheiro, r.envioId, r.envioStatus, r.rastreio,
       r.previsaoEm, r.abertaEm, r.enviadaEm, r.recebidaEm, r.fechadaEm, r.reembolsoEm, JSON.stringify(acoes), r.returnId,
-      frete, freteOrigem, reembolso, reembolsoOrigem, resumo, existente.id);
+      frete, freteOrigem, reembolso, reembolsoOrigem, resumo, freteMl, existente.id);
     if (existente.status !== status) {
       db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
         .run(ocId, `Devolução: ${STATUS_DEVOLUCAO[status]}.`, "Sistema");
@@ -364,7 +360,7 @@ export function devolucaoDa(ocId: number): any | null {
     conferidaEm: d.conferida_em,
     unidades: (() => { const est = estadosDe(d.itens_json); return unidadesDoPedido(ocId).map((u) => ({ ...u, estado: est[u.chave] ?? null })); })(),
     custos: {
-      frete: reais(d.frete_centavos), freteOrigem: d.frete_origem,
+      frete: reais(d.frete_centavos), freteOrigem: d.frete_origem, freteMl: reais(d.frete_ml_centavos ?? null),
       perda: reais(d.perda_centavos), perdaOrigem: d.perda_origem, outros: reais(d.outros_centavos),
       reembolso: reais(d.reembolso_centavos), reembolsoOrigem: d.reembolso_origem,
       recuperado: reais(d.recuperado_centavos),
