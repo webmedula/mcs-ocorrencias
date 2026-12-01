@@ -64,6 +64,10 @@ describe("leitura da resposta do ML", () => {
     expect(custoDoEnvio({ senders: [{ user_id: 1, cost: 5 }, { user_id: 99, cost: 18.5 }] }, "99")).toBe(1850);
     expect(custoDoEnvio({ gross_amount: 12.3 })).toBe(1230);
     expect(custoDoEnvio({})).toBeNull();
+    // v1.22.4: envio da devolução, a MCS (99) recebe o pacote e paga como receiver; o comprador (sender) tem custo 0
+    expect(custoDoEnvio({ senders: [{ user_id: 1, cost: 0 }], receiver: { user_id: 99, cost: 40.9 } }, "99")).toBe(4090);
+    // a MCS não aparece: não usa o custo do comprador
+    expect(custoDoEnvio({ senders: [{ user_id: 1, cost: 0 }], receiver: { user_id: 2, cost: 40.9 } }, "99")).toBeNull();
   });
 });
 

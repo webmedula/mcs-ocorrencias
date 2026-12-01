@@ -8,7 +8,7 @@ import { esc, enviarTelegram, avisarEquipeEmail } from "./notify.js";
 import { gerarProtocolo } from "./protocol.js";
 import { buscarPedido } from "./tiny.js";
 import { guardarFoto, type Produto } from "./produtos.js";
-import { sincronizarDevolucao, precisaVerDevolucao } from "./devolucoes.js";
+import { sincronizarDevolucao, precisaVerDevolucao, refazerFretesDevolucao } from "./devolucoes.js";
 import { atualizarContaVenda, contaDa, contasPendentes, lancamentosDoPedido, registrarErroConta, statusFaturamento } from "./conta.js";
 import { atualizarCustoTiny } from "./custo.js";
 
@@ -205,6 +205,7 @@ async function sincronizarAgora(): Promise<ResultadoSync> {
     // v1.21.2: casos antigos (inclusive resolvidos) com o número do envio no lugar do pedido
     try { await repararPedidosDeEnvio(c.user_id); } catch (e: any) { console.error(`[ml] reparo de pedidos: ${e?.message}`); }
     try { await reclassificarMotivos(); } catch (e: any) { console.error(`[ml] motivos: ${e?.message}`); }
+    try { await refazerFretesDevolucao(c.user_id); } catch (e: any) { console.error(`[ml] fretes de devolução: ${e?.message}`); }
     db.prepare("UPDATE ml_conexao SET ultima_sync = datetime('now'), ultimo_erro = NULL WHERE id = 1").run();
   } catch (e: any) {
     const msg = e instanceof MlErro ? e.message : `Falha ao sincronizar: ${e?.message}`;

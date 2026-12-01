@@ -373,3 +373,9 @@ if (!colunasDev120.includes("perda_origem")) {
   const cols = (db.prepare("PRAGMA table_info(ocorrencias)").all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes("tratar")) db.exec("ALTER TABLE ocorrencias ADD COLUMN tratar INTEGER NOT NULL DEFAULT 0");
 }
+
+// v1.22.4: custo do envio da devolução relido uma vez com a regra nova (a MCS é a destinatária do pacote)
+{
+  const cols = (db.prepare("PRAGMA table_info(devolucoes)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("frete_revisto")) db.exec("ALTER TABLE devolucoes ADD COLUMN frete_revisto INTEGER NOT NULL DEFAULT 0");
+}

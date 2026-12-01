@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.22.4 — 2026-12-01
+
+- **Etiqueta de devolução com o valor real do ML.** O custo do envio da devolução era lido do lado de quem envia o pacote (o comprador, que não paga nada), e a etiqueta saía R$ 0,00. Agora vale o que a MCS paga como destinatária do pacote, que é a "Tarifa de devolução" do ML (ex.: venda 2000016208493965: 40,90; resultado de 43,88 para 2,98, igual ao ML). Se o ML não informa a parte da MCS, a Central usa a previsão do mediador em vez de zero.
+- As devoluções já gravadas, inclusive as encerradas, são relidas aos poucos (30 por sincronização) até todas terem o valor certo.
+
 ## v1.22.3 — 2026-12-01
 
 - **Resultado da venda nas devoluções: dois ajustes a partir do diagnóstico de 60 vendas no Mercado Pago.**

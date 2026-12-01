@@ -97,13 +97,44 @@ export function calcularStatus(i: EntradaStatus): StatusDevolucao {
 export function custoDoEnvio(resp: any, vendedor?: string | null): number | null {
   if (!resp || typeof resp !== "object") return null;
   const senders: any[] = Array.isArray(resp.senders) ? resp.senders : [];
+  // v1.22.4: no envio da devolução a MCS é quem RECEBE o pacote (receiver); o sender é o comprador, com custo 0.
+  // Antes só se olhava os senders e, sem a MCS entre eles, valia o custo do comprador: a etiqueta saía R$ 0,00
+  // (ex.: venda 2000016208493965, tarifa de devolução de 40,90 no ML).
+  if (vendedor) {
+    let total = 0, achou = false;
+    for (const x of senders) if (String(x?.user_id) === String(vendedor) && typeof x?.cost === "number") { total += x.cost; achou = true; }
+    const rec = resp.receiver;
+    if (rec && String(rec.user_id) === String(vendedor) && typeof rec.cost === "number") { total += rec.cost; achou = true; }
+    if (achou) return Math.round(total * 100);
+    if (senders.length || rec) return null; // a MCS não aparece: não dá para saber quanto ela paga
+  }
   if (senders.length) {
-    const meus = vendedor ? senders.filter((x) => String(x?.user_id) === String(vendedor)) : [];
-    const alvo = meus.length ? meus : senders;
-    const soma = alvo.reduce((t, x) => t + (typeof x?.cost === "number" ? x.cost : 0), 0);
-    if (alvo.some((x) => typeof x?.cost === "number")) return Math.round(soma * 100);
+    const soma = senders.reduce((t, x) => t + (typeof x?.cost === "number" ? x.cost : 0), 0);
+    if (senders.some((x) => typeof x?.cost === "number")) return Math.round(soma * 100);
   }
   return centavosDe(resp.cost) ?? centavosDe(resp.gross_amount);
+}
+
+/** v1.22.4: relê uma vez o custo do envio de cada devolução (inclusive as encerradas), com a regra nova acima. */
+export async function refazerFretesDevolucao(vendedor: string, max = 30): Promise<number> {
+  const linhas = db.prepare(
+    `SELECT ocorrencia_id, envio_id FROM devolucoes WHERE frete_revisto = 0 AND envio_id IS NOT NULL
+       AND (frete_origem IS NULL OR frete_origem = 'ml') LIMIT ?`,
+  ).all(max) as { ocorrencia_id: number; envio_id: string }[];
+  let n = 0;
+  for (const l of linhas) {
+    try {
+      const c = custoDoEnvio(await ml(`/shipments/${encodeURIComponent(l.envio_id)}/costs`), vendedor);
+      db.prepare("UPDATE devolucoes SET frete_centavos = ?, frete_origem = ?, frete_revisto = 1 WHERE ocorrencia_id = ?")
+        .run(c, c == null ? null : "ml", l.ocorrencia_id);
+      n++;
+    } catch (e: any) {
+      console.error(`[devolucao] custo do envio ${l.envio_id}: ${e?.message}`);
+      if (e instanceof MlErro && e.status === 401) throw e;
+      db.prepare("UPDATE devolucoes SET frete_revisto = 1 WHERE ocorrencia_id = ?").run(l.ocorrencia_id);
+    }
+  }
+  return n;
 }
 
 export function acoesDoVendedor(claim: any, vendedor: string): string[] {
@@ -169,6 +200,7 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
       try {
         const c = custoDoEnvio(await ml(`/shipments/${encodeURIComponent(r.envioId)}/costs`), vendedor);
         if (c != null) { frete = c; freteOrigem = "ml"; }
+        else if (freteOrigem === "ml") { frete = null; freteOrigem = null; }
       } catch (e: any) {
         console.error(`[devolucao] custo do envio ${r.envioId}: ${e?.message}`);
       }
