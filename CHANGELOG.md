@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.22.5 — 2026-12-01
+
+- **Desfecho dos casos do Mercado Livre com mais duas opções:** "Em análise", para quando ainda não há definição, e "Finalizado (sem disputa)", para quando não foi preciso disputar. Ficam junto de "Disputa ganha" e "Disputa perdida".
+
 ## v1.22.4 — 2026-12-01
 
 - **Etiqueta de devolução com o valor real do ML.** O custo do envio da devolução era lido do lado de quem envia o pacote (o comprador, que não paga nada), e a etiqueta saía R$ 0,00. Agora vale o que a MCS paga como destinatária do pacote, que é a "Tarifa de devolução" do ML (ex.: venda 2000016208493965: 40,90; resultado de 43,88 para 2,98, igual ao ML). Se o ML não informa a parte da MCS, a Central usa a previsão do mediador em vez de zero.

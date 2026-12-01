@@ -383,7 +383,7 @@ export async function avisarResolvida(id: number): Promise<boolean> {
     if (!novidade) return false;
   }
   // Desfecho como "solução", menos o improcedente (soaria mal para o cliente)
-  const solucao = o.desfecho && o.desfecho !== "sem_acao" ? DESFECHOS[o.desfecho as Desfecho] ?? null : null;
+  const solucao = o.desfecho && !["sem_acao", "em_analise"].includes(o.desfecho) ? DESFECHOS[o.desfecho as Desfecho] ?? null : null;
   try {
     if (!(await enviarResolvida(o, solucao))) return false;
   } catch (e: any) {
