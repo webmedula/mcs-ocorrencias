@@ -56,6 +56,14 @@ describe("bipar pacote", () => {
     // próximo bipe acha direto e ela sai da lista de candidatas
     expect((await bipar("48605953439")).itens.map((i: any) => i.protocolo)).toEqual([prot]);
     expect((await bipar("99999999998")).candidatos.map((i: any) => i.protocolo)).not.toContain(prot);
+    // v1.24.3: pacote sem reclamação já recebido e sem etiqueta de volta também aparece na lista
+    const p2 = await novaOcorrencia(s.url, { pedido: "2000019473474248" });
+    const id2 = (db.prepare("SELECT id FROM ocorrencias WHERE protocolo = ?").get(p2) as { id: number }).id;
+    db.prepare("INSERT INTO devolucoes (ocorrencia_id, origem, status, ml_status, envio_id) VALUES (?, 'entrega', 'recebida', 'entrega_nao_realizada', '48490674819')").run(id2);
+    expect((await bipar("48608227567")).candidatos.map((i: any) => i.protocolo)).toContain(p2);
+    const v2 = await (await s.painel("POST", "/bipar/vincular", { codigo: "48608227567", pedido: "2000019473474248" })).json();
+    expect(v2.itens[0].protocolo).toBe(p2);
+    expect((await bipar("48608227567")).itens.map((i: any) => i.protocolo)).toEqual([p2]);
     // pela venda também
     expect((await s.painel("POST", "/bipar/vincular", { codigo: "48605953439", pedido: "2000019999000001" })).status).toBe(200);
     expect((await s.painel("POST", "/bipar/vincular", { codigo: "48605953439" })).status).toBe(400);

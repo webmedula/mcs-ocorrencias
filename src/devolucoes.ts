@@ -532,7 +532,7 @@ export function listarDevolucoes(filtro: { status?: string; q?: string; pagina: 
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, (c) => "\\" + c)}%`;
     // v1.17.0: também pelos códigos do ML da etiqueta (envio da devolução, devolução, reclamação, envio de ida)
-    where.push(`(o.protocolo LIKE ? ESCAPE '\\' OR o.pedido LIKE ? ESCAPE '\\' OR o.nome LIKE ? ESCAPE '\\' OR d.rastreio LIKE ? ESCAPE '\\'
+    where.push(`(o.protocolo LIKE ? ESCAPE '\\' OR o.pedido LIKE ? ESCAPE '\\' OR o.nome LIKE ? ESCAPE '\\' OR COALESCE(d.rastreio, d.codigo_volta) LIKE ? ESCAPE '\\'
       OR d.envio_id = ? OR d.return_id = ? OR o.ml_claim_id = ?
       OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id = ?))`);
     args.push(like, like, like, like, q, q, q, q);
@@ -543,7 +543,7 @@ export function listarDevolucoes(filtro: { status?: string; q?: string; pagina: 
   const cond = where.length ? "WHERE " + where.join(" AND ") : "";
   const total = (db.prepare(`SELECT COUNT(*) n FROM devolucoes d JOIN ocorrencias o ON o.id = d.ocorrencia_id ${cond}`).get(...args) as { n: number }).n;
   const itens = (db.prepare(
-    `SELECT o.protocolo, o.pedido, o.nome, o.prazo_em, o.produto_json, d.status, d.ml_subtype, d.rastreio, d.envio_status, d.recebida_em, d.aberta_em,
+    `SELECT o.protocolo, o.pedido, o.nome, o.prazo_em, o.produto_json, d.status, d.ml_subtype, COALESCE(d.rastreio, d.codigo_volta) AS rastreio, d.envio_status, d.recebida_em, d.aberta_em,
             d.conferencia, d.contestacao_status, d.dinheiro,
             COALESCE(d.frete_centavos,0) + COALESCE(d.perda_centavos,0) + COALESCE(d.outros_centavos,0) - COALESCE(d.recuperado_centavos,0) AS custo_centavos,
             (d.frete_centavos IS NOT NULL OR d.perda_centavos IS NOT NULL OR d.outros_centavos IS NOT NULL) AS tem_custo,

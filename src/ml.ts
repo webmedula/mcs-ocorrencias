@@ -827,16 +827,36 @@ export async function buscarEntregasNaoRealizadas(vendedor: string, maxEnvios = 
   return abertos;
 }
 
-/** v1.23.4: diagnóstico de um código bipado: o que o ML devolve para o envio e o pedido, sem tratamento. */
-export async function envioBruto(codigo: string): Promise<Record<string, unknown>> {
+/** v1.23.4: diagnóstico de um código bipado: o que o ML devolve para o envio e o pedido, sem tratamento.
+ *  v1.24.3: com o número da venda (2000...), lê também outros endereços do ML sobre o envio de ida e a venda, e com
+ *  `procurar` diz em quais respostas aparece o código da etiqueta de volta (para descobrir onde o ML guarda esse envio). */
+export async function envioBruto(codigo: string, procurar = ""): Promise<Record<string, unknown>> {
   const c = conexao();
   if (!c) throw new MlErro(409, "Mercado Livre não conectado.");
   const tenta = async (caminho: string) => { try { return await ml(caminho); } catch (e: any) { return { erro: e?.message, status: e?.status, corpo: e?.corpo ?? null }; } };
-  const envio: any = await tenta(`/shipments/${encodeURIComponent(codigo)}`);
-  const itens = await tenta(`/shipments/${encodeURIComponent(codigo)}/items`);
+  const enc = encodeURIComponent;
+  if (codigo.startsWith("2000")) {
+    const pedido: any = await tenta(`/orders/${enc(codigo)}`);
+    const sid = pedido?.shipping?.id ? String(pedido.shipping.id) : null;
+    const caminhos = [
+      `/orders/${enc(codigo)}`, `/orders/${enc(codigo)}/shipments`, `/orders/${enc(codigo)}/feedback`,
+      `/post-purchase/v1/claims/search?resource_id=${enc(codigo)}`, `/post-purchase/v1/claims/search?resource=order&resource_id=${enc(codigo)}`,
+      `/v2/orders/${enc(codigo)}/returns`, `/marketplace/orders/${enc(codigo)}`,
+      ...(sid ? [`/shipments/${sid}`, `/shipments/${sid}/history`, `/shipments/${sid}/items`, `/shipments/${sid}/lead_time`,
+        `/shipments/${sid}/returns`, `/shipments/${sid}/carrier`, `/shipments/${sid}/costs`, `/shipments/${sid}/sla`,
+        `/shipments/${sid}/delays`, `/marketplace/shipments/${sid}`, `/shipments/${sid}/tracking`] : []),
+    ];
+    const respostas: Record<string, unknown> = {};
+    for (const cam of caminhos) respostas[cam] = cam === caminhos[0] ? pedido : await tenta(cam);
+    const alvo = procurar.replace(/\D/g, "");
+    const achou = alvo ? Object.entries(respostas).filter(([, v]) => JSON.stringify(v ?? null).includes(alvo)).map(([k]) => k) : null;
+    return { versao: config.version, vendedor: c.user_id, pedido: codigo, envio_de_ida: sid, procurar: alvo || null, achou, respostas };
+  }
+  const envio: any = await tenta(`/shipments/${enc(codigo)}`);
+  const itens = await tenta(`/shipments/${enc(codigo)}/items`);
   const pedidoId = envio?.order_id ?? (Array.isArray(itens) ? (itens as any[])[0]?.order_id : null);
-  const pedido: any = pedidoId ? await tenta(`/orders/${encodeURIComponent(String(pedidoId))}`) : null;
-  const ida = pedido?.shipping?.id && String(pedido.shipping.id) !== codigo ? await tenta(`/shipments/${encodeURIComponent(String(pedido.shipping.id))}`) : null;
+  const pedido: any = pedidoId ? await tenta(`/orders/${enc(String(pedidoId))}`) : null;
+  const ida = pedido?.shipping?.id && String(pedido.shipping.id) !== codigo ? await tenta(`/shipments/${enc(String(pedido.shipping.id))}`) : null;
   return { versao: config.version, vendedor: c.user_id, codigo, envio, itens, pedido_id: pedidoId ?? null,
     pedido: pedido ? { id: pedido.id, status: pedido.status, seller: pedido.seller?.id, shipping: pedido.shipping } : null, envio_de_ida: ida };
 }

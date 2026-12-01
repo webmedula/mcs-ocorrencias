@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.24.3 — 2026-12-01
+
+- **Lista do bipe inclui pacotes sem reclamação já recebidos.** Quando o caso já tinha sido aberto (pelo bipe da etiqueta de ida ou pela venda) e marcado como recebido, ele não aparecia na lista ao bipar a etiqueta de volta (ex.: MCS-20261201-T4DQPT, venda 2000019473474248, etiqueta 48608227567). Agora aparece, até a etiqueta ser ligada.
+- A etiqueta ligada no bipe aparece na coluna Rastreio e vale na busca da lista.
+- Diagnóstico pela venda: `/api/admin/ml/envio/NÚMERO-DA-VENDA?procurar=ETIQUETA` lê vários endereços do ML sobre a venda e o envio de ida e diz em quais aparece o código da etiqueta de volta.
+
 ## v1.24.2 — 2026-12-01
 
 - **Busca de entregas não realizadas alcança vendas mais antigas.** A sincronização lia só as últimas 400 vendas e, com o volume da MCS, as de 2 ou 3 semanas atrás ficavam de fora (ex.: venda 2000019473474248, cancelada com o pacote a caminho). Agora busca direto as vendas canceladas e as marcadas "não entregue" dos últimos 45 dias, até 30 consultas de envio por rodada.
