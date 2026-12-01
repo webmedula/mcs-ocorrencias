@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.22.3",
+  version: "1.22.5",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -115,9 +115,11 @@ export const DESFECHOS = {
   cupom: "Cupom ou desconto",
   orientacao: "Orientação ao cliente",
   sem_acao: "Sem ação (improcedente)",
-  // v1.22.1: nos casos do Mercado Livre o painel só oferece estes dois
+  // v1.22.1: nos casos do Mercado Livre o painel só oferece estes (v1.22.5: + em análise e finalizado)
+  em_analise: "Em análise",
   disputa_ganha: "Disputa ganha",
   disputa_perdida: "Disputa perdida",
+  finalizado_sem_disputa: "Finalizado (sem disputa)",
 } as const;
 
 export type Canal = keyof typeof CANAIS;

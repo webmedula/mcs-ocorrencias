@@ -1,7 +1,7 @@
 // Central de Ocorrências v1.13.0 — painel interno
 (function () {
   const $ = (s) => document.querySelector(s);
-  const DESFECHOS_ML = ["disputa_ganha", "disputa_perdida"];
+  const DESFECHOS_ML = ["em_analise", "disputa_ganha", "disputa_perdida", "finalizado_sem_disputa"];
   const STATUS_INT = { nova: "Nova", em_analise: "Em análise", aguardando_cliente: "Aguardando cliente", resolvida: "Resolvida" };
   const PAPEL = { gerente: "Gerente", atendimento: "Atendimento" };
   const CONFERENCIA = {
@@ -431,7 +431,7 @@
   // Desfecho e custo da resolução
   function blocoDesfecho(o) {
     const desfechos = estado.meta?.desfechos || {};
-    // v1.21.3: no Mercado Livre só "Disputa ganha" ou "Disputa perdida" (mantém o que já estava gravado)
+    // v1.21.3: no Mercado Livre só os desfechos de DESFECHOS_ML (mantém o que já estava gravado)
     const opcoes = Object.entries(desfechos).filter(([k]) => o.origem !== "ml" || DESFECHOS_ML.includes(k) || k === o.desfecho);
     const sel = h("select", { id: "d-desfecho" }, h("option", { value: "" }, "Não registrado"),
       opcoes.map(([k, v]) => h("option", { value: k, selected: k === o.desfecho }, v)));
