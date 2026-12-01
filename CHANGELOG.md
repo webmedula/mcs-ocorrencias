@@ -4,6 +4,7 @@
 
 - **Lista do bipe inclui pacotes sem reclamação já recebidos.** Quando o caso já tinha sido aberto (pelo bipe da etiqueta de ida ou pela venda) e marcado como recebido, ele não aparecia na lista ao bipar a etiqueta de volta (ex.: MCS-20261201-T4DQPT, venda 2000019473474248, etiqueta 48608227567). Agora aparece, até a etiqueta ser ligada.
 - A etiqueta ligada no bipe aparece na coluna Rastreio e vale na busca da lista.
+- Diagnóstico pela venda: `/api/admin/ml/envio/NÚMERO-DA-VENDA?procurar=ETIQUETA` lê vários endereços do ML sobre a venda e o envio de ida e diz em quais aparece o código da etiqueta de volta.
 
 ## v1.24.2 — 2026-12-01
 
