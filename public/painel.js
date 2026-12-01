@@ -78,6 +78,15 @@
       mostrar(av, true);
       return;
     }
+    // v1.22.2: o perfil Atendimento (funcionário das devoluções) trabalha só na aba Devoluções
+    if (eu.papel === "atendimento") {
+      carregarLista().then(() => { // carrega canais, tipos e equipe usados no quadro do caso
+        abrirAba("devolucoes");
+        const p = decodeURIComponent(location.hash.slice(1));
+        if (/^MCS-/.test(p)) selecionar(p, false);
+      });
+      return;
+    }
     abrirAba("ocorrencias");
   }
 
@@ -360,9 +369,17 @@
       const situacao = h("p", { class: "meta" }, `Devolução: ${d.statusRotulo}${d.envio.rastreio ? ` · rastreio ${d.envio.rastreio}` : ""}`);
       const painelConf = h("div", { class: "painel-aba", role: "tabpanel", id: "aba-conf" },
         ...plano([blocoProdutos(o), tiny, dev.conf, dev.custos]));
+      // v1.22.2: na aba Devoluções o caso fica só com o que importa para a devolução (sem conversa do ML, relato e LGPD)
+      const modoDev = estado.aba === "devolucoes";
+      const linkCompleto = modoDev && estado.eu?.papel === "gerente"
+        ? h("p", { class: "aviso" }, h("a", { class: "link", href: "#" + encodeURIComponent(o.protocolo),
+            onclick: (ev) => { ev.preventDefault(); estado.aberto = null; abrirAba("ocorrencias"); } }, "Ver o caso completo na aba Ocorrências"))
+        : null;
       const painelDet = h("div", { class: "painel-aba", role: "tabpanel", id: "aba-det" },
-        ...plano([acoesCaso(), ...(ehMl ? [blocoMl(o), o.anonimizada ? null : formMl(o)] : []), dev.info, blocoConta(o), resto()]));
-      const botoes = [["conf", "Conferência"], ["det", "Detalhes do caso"]].map(([k, rot]) =>
+        ...plano(modoDev
+          ? [dev.info, acoesCaso(), blocoConta(o), formNota, h("h3", {}, "Histórico"), hist, linkCompleto]
+          : [acoesCaso(), ...(ehMl ? [blocoMl(o), o.anonimizada ? null : formMl(o)] : []), dev.info, blocoConta(o), resto()]));
+      const botoes = [["conf", "Conferência"], ["det", modoDev ? "Detalhes da devolução" : "Detalhes do caso"]].map(([k, rot]) =>
         h("button", { type: "button", role: "tab", class: "aba-caso", "aria-controls": `aba-${k}`, "data-aba": k }, rot));
       const mostrarAba = (k) => {
         estado.abaCaso = k;
@@ -624,7 +641,7 @@
       corpo.append(tr);
     }
     $("#dv-vazio").textContent = estado.eu?.papel === "atendimento" && !estado.devFiltro.q
-      ? "Nenhuma devolução na sua fila. Busque pelo protocolo, pedido, comprador ou rastreio para achar outra."
+      ? "Nenhuma devolução para tratar agora. Bipe um pacote ou busque pelo protocolo, pedido, comprador ou rastreio."
       : !f.q && (f.vista || "tratar") === "tratar" ? "Nenhuma devolução para tratar agora. Bipe um pacote ou veja Acompanhando no ML."
       : "Nenhuma devolução encontrada.";
     mostrar($("#dv-vazio"), d.itens.length === 0);
