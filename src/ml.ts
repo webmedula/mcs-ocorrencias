@@ -731,7 +731,8 @@ const destinatarioDoEnvio = (s: any) => s?.receiver_id ?? s?.destination?.receiv
  *  Devolve o id da ocorrência (nova ou já existente para o pedido) ou null. */
 export async function importarEnvioDevolvido(codigos: string[], autor: string): Promise<{ id: number | null; aviso: string | null }> {
   const c = conexao();
-  if (!c) return { id: null, aviso: null };
+  if (!c) return { id: null, aviso: "Mercado Livre não conectado." };
+  const motivos: string[] = [];
   let aviso: string | null = null;
   for (const cod of codigos.filter((x) => /^\d{10,16}$/.test(x))) {
     let envio: any = null;
@@ -745,16 +746,25 @@ export async function importarEnvioDevolvido(codigos: string[], autor: string): 
       }
     } catch (e: any) {
       if (e instanceof MlErro && e.status === 401) throw e;
-      continue; // não é um envio/pedido desta conta
+      motivos.push(`${cod}: o ML respondeu ${e?.status ?? "erro"} ao consultar o envio`);
+      continue;
     }
-    if (!envio?.id) continue;
+    if (!envio?.id) { motivos.push(`${cod}: o ML não devolveu dados do envio`); continue; }
+    const eu = String(c.user_id);
     const vend = vendedorDoEnvio(envio);
     // v1.23.2: a etiqueta colada no pacote que volta é de um envio NOVO, de volta para a MCS (a MCS é a destinatária).
     // Ex.: bipe 48608227567 (volta) da venda 2000019473474248, cujo envio de ida era 48490674819.
-    const ehVolta = String(destinatarioDoEnvio(envio) ?? "") === String(c.user_id) && String(vend ?? "") !== String(c.user_id);
-    if (!ehVolta && vend != null && String(vend) !== String(c.user_id)) continue;
+    let ehVolta = String(destinatarioDoEnvio(envio) ?? "") === eu && String(vend ?? "") !== eu;
     const pedido = envio.order_id != null ? String(envio.order_id) : await pedidoDoEnvio(String(envio.id));
-    if (!pedido) continue;
+    if (!pedido) { motivos.push(`${cod}: envio sem pedido`); continue; }
+    // v1.23.4: envio que não é da MCS como remetente: vale se o pedido é da MCS (o envio de volta nem sempre traz o destinatário)
+    if (!ehVolta && vend != null && String(vend) !== eu) {
+      try {
+        const o = await ml(`/orders/${encodeURIComponent(pedido)}`);
+        if (String(o?.seller?.id ?? "") === eu) ehVolta = true;
+      } catch (e: any) { if (e instanceof MlErro && e.status === 401) throw e; }
+      if (!ehVolta) { motivos.push(`${cod}: envio e pedido de outra conta`); continue; }
+    }
     if (ehVolta) {
       // motivo pelo envio de ida do pedido
       let ida: any = null;
@@ -773,7 +783,21 @@ export async function importarEnvioDevolvido(codigos: string[], autor: string): 
     const id = await abrirCasoEntregaFalhou(envio, pedido, c.user_id, autor);
     return { id, aviso: null };
   }
-  return { id: null, aviso };
+  return { id: null, aviso: aviso ?? (motivos.length ? `Consulta no ML: ${motivos.join("; ")}.` : null) };
+}
+
+/** v1.23.4: diagnóstico de um código bipado: o que o ML devolve para o envio e o pedido, sem tratamento. */
+export async function envioBruto(codigo: string): Promise<Record<string, unknown>> {
+  const c = conexao();
+  if (!c) throw new MlErro(409, "Mercado Livre não conectado.");
+  const tenta = async (caminho: string) => { try { return await ml(caminho); } catch (e: any) { return { erro: e?.message, status: e?.status, corpo: e?.corpo ?? null }; } };
+  const envio: any = await tenta(`/shipments/${encodeURIComponent(codigo)}`);
+  const itens = await tenta(`/shipments/${encodeURIComponent(codigo)}/items`);
+  const pedidoId = envio?.order_id ?? (Array.isArray(itens) ? (itens as any[])[0]?.order_id : null);
+  const pedido: any = pedidoId ? await tenta(`/orders/${encodeURIComponent(String(pedidoId))}`) : null;
+  const ida = pedido?.shipping?.id && String(pedido.shipping.id) !== codigo ? await tenta(`/shipments/${encodeURIComponent(String(pedido.shipping.id))}`) : null;
+  return { versao: config.version, vendedor: c.user_id, codigo, envio, itens, pedido_id: pedidoId ?? null,
+    pedido: pedido ? { id: pedido.id, status: pedido.status, seller: pedido.seller?.id, shipping: pedido.shipping } : null, envio_de_ida: ida };
 }
 
 async function abrirCasoEntregaFalhou(envio: any, pedido: string, vendedor: string, autor: string, volta: any = null): Promise<number> {

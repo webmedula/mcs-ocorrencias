@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.23.4 — 2026-12-01
+
+- **Bipe da etiqueta de devolução mais tolerante.** Se o envio bipado não traz a MCS como remetente nem como destinatária, a Central confere se o pedido do envio é da MCS e, se for, trata como pacote de volta. Antes ele era descartado em silêncio.
+- Quando o bipe não acha nada, a mensagem mostra o que o ML respondeu para cada código (ex.: "o ML respondeu 404 ao consultar o envio"), para dar para saber o motivo.
+- Diagnóstico para o gerente: `/api/admin/ml/envio/CÓDIGO` mostra o que o ML devolve para o envio bipado, o pedido e o envio de ida.
+
 ## v1.23.3 — 2026-12-01
 
 - **Etiqueta de devolução só entra na conta quando é cobrada.** O custo do envio de volta que o ML informa nem sempre é cobrado (ex.: venda 2000019417381108: o ML informa 40,90, mas não cobrou tarifa de devolução e o total é 0,00). Agora esse valor aparece só como previsão ("prevista pelo ML, ainda não cobrada: fora do total"). Na conta entra a etiqueta cobrada no faturamento ("Tarifa de devolução"), a digitada no quadro da devolução ou a prevista na mensagem do mediador.

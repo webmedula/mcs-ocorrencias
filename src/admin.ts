@@ -18,7 +18,7 @@ import QRCode from "qrcode";
 import { registrar, checarFalhas, checarLoginNovo } from "./registro.js";
 import { anonimizar, excluir, exportarDados } from "./lgpd.js";
 import { fazerBackup, listarBackups, pastaBackups } from "./rotinas.js";
-import { MlErro, atualizarContaAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
+import { MlErro, atualizarContaAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
 import multer from "multer";
 import {
   MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, listarDevolucoes,
@@ -617,6 +617,12 @@ admin.get("/bipar", async (req, res) => {
     return { ...resto, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
   });
   res.json({ codigos, itens, aviso, novo });
+});
+
+// v1.23.4: diagnóstico de um código bipado (o que o ML devolve), só gerente
+admin.get("/ml/envio/:codigo", soGerente, async (req, res) => {
+  try { res.json(await envioBruto(String(req.params.codigo).replace(/\D/g, "").slice(0, 16))); }
+  catch (e) { erroDev(res, e); }
 });
 
 admin.get("/devolucoes", (req, res) => {

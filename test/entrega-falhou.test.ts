@@ -25,6 +25,9 @@ mlMock.mockImplementation(async (caminho: string) => {
   if (caminho === "/shipments/48608227500") return { id: 48608227500, status: "delivered", sender_id: 555, receiver_id: 99, order_id: 2000099000000006 };
   if (caminho === "/orders/2000099000000006") return { id: 2000099000000006, buyer: { nickname: "X" }, order_items: [], shipping: { id: 48490674800 } };
   if (caminho === "/shipments/48490674800") return { id: 48490674800, status: "cancelled", sender_id: 99, order_id: 2000099000000006, status_history: { date_shipped: "2026-11-12T10:00:00.000-03:00" } };
+  if (caminho === "/shipments/48605953400") return { id: 48605953400, status: "delivered", sender_id: 777, order_id: 2000099000000007 };
+  if (caminho === "/orders/2000099000000007") return { id: 2000099000000007, seller: { id: 99 }, buyer: { nickname: "Y" }, order_items: [], shipping: { id: 48449886900 } };
+  if (caminho === "/shipments/48449886900") return { id: 48449886900, status: "not_delivered", substatus: "bad_address", sender_id: 99, order_id: 2000099000000007 };
   if (caminho.startsWith("/orders/")) return { id: Number(caminho.split("/")[2]), buyer: { nickname: "COMPRADOR TESTE" }, order_items: [] };
   throw Object.assign(new Error("não encontrado"), { status: 404 });
 });
@@ -73,12 +76,21 @@ describe("pacote devolvido sem reclamação (entrega não realizada)", () => {
     expect(o.descricao).toMatch(/compra cancelada com o pacote a caminho/);
   });
 
+  it("envio de volta sem destinatário: vale pelo pedido da MCS (v1.23.4)", async () => {
+    const r = await importarEnvioDevolvido(["48605953400"], "Func");
+    expect(r.id).toBeTruthy();
+    const o = db.prepare("SELECT descricao FROM ocorrencias WHERE id = ?").get(r.id) as any;
+    expect(o.descricao).toMatch(/endereço não encontrado/);
+  });
+
   it("envio entregue ou de outro vendedor não abre caso", async () => {
     const entregue = await importarEnvioDevolvido(["46000000002"], "Func");
     expect(entregue.id).toBeNull();
     expect(entregue.aviso).toMatch(/não mostra devolução/);
     expect((await importarEnvioDevolvido(["46000000003"], "Func")).id).toBeNull();
-    expect((await importarEnvioDevolvido(["99999999999"], "Func")).id).toBeNull();
+    const nada = await importarEnvioDevolvido(["99999999999"], "Func");
+    expect(nada.id).toBeNull();
+    expect(nada.aviso).toMatch(/99999999999: o ML respondeu 404/);
   });
 
   it("regras", () => {
