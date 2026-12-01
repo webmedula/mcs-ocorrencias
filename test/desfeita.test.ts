@@ -77,6 +77,29 @@ describe("conta da venda igual ao Recebimento do ML (só dados reais)", () => {
     expect(contaDa(id)).toMatchObject({ tarifaCancelada: 4.66, envioCancelado: null, totalMl: -7.45 });
   });
 
+  it("juros do parcelamento e cupom não contam como tarifa estornada (MCS-20261125-9TZT34, v1.22.3)", () => {
+    const est = estornosDoPagamento({ charges_details: [
+      { name: "financing_transfer", type: "fee", accounts: { from: "payer" }, amounts: { original: 20.31, refunded: 20.31 } },
+      { name: "financing_fee", type: "fee", accounts: { from: "collector" }, amounts: { original: 20.31, refunded: 20.31 } },
+      { name: "mp_financing_1x_fee", type: "fee", accounts: { from: "collector" }, amounts: { original: 0.5, refunded: 0.5 } },
+      { name: "mp_processing_fee", type: "fee", accounts: { from: "collector" }, amounts: { original: 3.26, refunded: 3.26 } },
+      { name: "ml_sale_fee", type: "fee", accounts: { from: "collector" }, amounts: { original: 20, refunded: 20 } },
+      { name: "coupon_fee", type: "coupon", accounts: { from: "collector" }, amounts: { original: 5, refunded: 2.53 } },
+    ] });
+    expect(est).toEqual({ tarifa: 2376, envio: null, cobrancas: 3 });
+    // pagamento só com os juros do parcelamento: sem dado do Mercado Pago (MCS-20261124-VK2KHG)
+    expect(estornosDoPagamento({ charges_details: [
+      { name: "financing_fee", type: "fee", accounts: { from: "collector" }, amounts: { original: 11.59, refunded: 0 } },
+    ] })).toEqual({ tarifa: null, envio: null, cobrancas: 0 });
+  });
+
+  it("estorno do envio no Mercado Pago com frete do comprador: só a parte da MCS volta (MCS-20261121-MCNTCZ, v1.22.3)", () => {
+    // cobrança de envio 26,64 = 8,65 da MCS + 17,99 pagos pelo comprador; reembolso 72,99 é só o produto
+    const id = caso({ preco_centavos: 7299, tarifa_centavos: 605, frete_ida_centavos: 865, reembolso_centavos: 7299, pagamento_status: "refunded",
+      estorno_tarifa_pag_centavos: 605, estorno_envio_pag_centavos: 2664 }, { status: "encerrada" });
+    expect(contaDa(id)).toMatchObject({ tarifaCancelada: 6.05, envioCancelado: 8.65, envioCanceladoOrigem: "pagamento", totalMl: 0 });
+  });
+
   it("venda normal continua como antes", () => {
     const id = caso({ preco_centavos: 10000, tarifa_centavos: 1000, frete_ida_centavos: 500, custo_produto_centavos: 3000, custo_origem: "tiny" });
     const c = contaDa(id);
