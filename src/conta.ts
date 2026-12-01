@@ -462,7 +462,14 @@ export function contaDa(ocId: number): any | null {
   // v1.22.3: a cobrança de envio no Mercado Pago inclui o frete pago pelo comprador, que volta para ele e não entra no
   // reembolso do produto. Do estorno, só a parte do vendedor (o frete de ida) é crédito da MCS (ex.: MCS-20261121-MCNTCZ:
   // estorno de 26,64, dos quais 8,65 eram da MCS e 17,99 do comprador).
-  const envioPagMcs = c.frete_ida_centavos != null ? Math.min(c.estorno_envio_pag_centavos ?? 0, c.frete_ida_centavos) : c.estorno_envio_pag_centavos ?? 0;
+  // v1.24.1: quando o reembolso passa do preço, o ML devolveu ao comprador também o frete que ele pagou
+  // ("Cancelamento de pagamento do frete (por conta do comprador)") e, em troca, cancela a tarifa de envio inteira,
+  // inclusive a parte do comprador. Ex.: venda 2000019521434538: reembolso 72,99 = 55 + 17,99; estorno do envio 26,64
+  // = 8,65 da MCS + 17,99 do comprador; total no ML 0,00 (antes a Central dava -17,99).
+  const freteCompradorDevolvido = c.preco_centavos != null && (c.reembolso_centavos ?? 0) > c.preco_centavos ? c.reembolso_centavos - c.preco_centavos : 0;
+  const envioPagMcs = c.frete_ida_centavos != null
+    ? Math.min(c.estorno_envio_pag_centavos ?? 0, c.frete_ida_centavos + freteCompradorDevolvido)
+    : c.estorno_envio_pag_centavos ?? 0;
   const envioCancelado = temMp ? Math.max(envioFat, envioPagMcs) : envioFat;
   const tarifasCanceladas = tarifaPag > tarifaFat && !cobreTarifa ? tarifaPag : 0;
   const envioOrigem = temMp && envioPagMcs > envioFat ? "pagamento" : "faturamento";
@@ -490,7 +497,8 @@ export function contaDa(ocId: number): any | null {
     vendaDesfeita: v.desfeita, motivoDesfeita: v.motivo,
     pedidoCancelado: c.pedido_status === "cancelled", canceladoEm: c.cancelado_em ?? null,
     cancelamentos: temBase ? reais(cancelamentos) : null,
-    cancelProduto: c.reembolso_centavos ? reais(c.reembolso_centavos) : null,
+    cancelProduto: c.reembolso_centavos ? reais(c.reembolso_centavos - freteCompradorDevolvido) : null,
+    freteCompradorDevolvido: freteCompradorDevolvido ? reais(freteCompradorDevolvido) : null,
     tarifaCancelada: tarifaCancelada ? reais(tarifaCancelada) : null, envioCancelado: envioCancelado ? reais(envioCancelado) : null,
     tarifasCanceladas: tarifasCanceladas ? reais(tarifasCanceladas) : null,
     tarifaCanceladaOrigem: tarifaCancelada ? origemTarifas : null, envioCanceladoOrigem: envioCancelado ? envioOrigem : null,

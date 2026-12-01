@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.24.1 — 2026-12-01
+
+- **Conta da venda com reembolso do frete do comprador.** Quando o ML devolve ao comprador também o frete que ele pagou ("Cancelamento de pagamento do frete (por conta do comprador)"), ele cancela a tarifa de envio inteira, inclusive a parte do comprador. A Central agora conta esse estorno inteiro e mostra a linha do frete devolvido separada do produto. Ex.: venda 2000019521434538 passa de -17,99 para 0,00, igual ao ML. Vale para os casos antigos também (a conta é calculada na hora).
+
 ## v1.24.0 — 2026-12-01
 
 - **Entregas não realizadas entram sozinhas na Central.** A cada sincronização, a Central olha as vendas dos últimos 45 dias marcadas pelo ML como "não entregue" (ou canceladas com o pacote já enviado) e abre o caso de devolução sem reclamação, em "Em trânsito". Cada venda é consultada até ter resposta final, sem repetir.
