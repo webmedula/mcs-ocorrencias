@@ -1266,6 +1266,33 @@
     if (estado.aba !== "devolucoes") abrirAba("devolucoes"); else carregarDevolucoes();
     selecionar(protocolo);
   }
+  function blocoVincular(codigo, candidatos) {
+    const saida = h("p", { class: "aviso" });
+    const vincular = async (corpo) => {
+      saida.textContent = "Ligando…";
+      const r = await api("POST", "/bipar/vincular", { codigo, ...corpo });
+      if (!r.ok || !r.json.itens?.length) { bipe(false); saida.textContent = r.json.erro || "Não foi possível ligar."; return; }
+      bipe(true);
+      $("#bp-codigo").value = "";
+      $("#bp-msg").replaceChildren(h("p", { class: "aviso" }, `Etiqueta ${codigo} ligada ao caso ${r.json.itens[0].protocolo} e marcada como recebida.`));
+      abrirBipado(r.json.itens[0].protocolo);
+    };
+    const venda = h("input", { type: "text", inputmode: "numeric", placeholder: "Número da venda (2000…)" });
+    const btVenda = h("button", { type: "button", class: "sec" }, "Ligar à venda");
+    btVenda.addEventListener("click", () => { const v = venda.value.replace(/\D/g, ""); if (v) vincular({ pedido: v }); });
+    venda.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); btVenda.click(); } });
+    return h("div", { class: "bp-opcoes" },
+      h("p", { class: "aviso" }, candidatos.length
+        ? "É uma destas devoluções que ainda não chegaram? Clique nela para ligar a etiqueta. Ou digite o número da venda:"
+        : "Digite o número da venda deste pacote para ligar a etiqueta:"),
+      candidatos.map((i) => {
+        const b = h("button", { type: "button", class: "sec" },
+          `${i.protocolo} · ${i.nome} · venda ${i.pedido}${i.origem === "entrega" ? " · entrega não realizada" : ""}${i.produto?.titulo ? " · " + i.produto.titulo : ""}`);
+        b.addEventListener("click", () => vincular({ protocolo: i.protocolo }));
+        return b;
+      }),
+      h("div", { class: "bp-venda" }, venda, btVenda), saida);
+  }
   $("#bipar").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const campo = $("#bp-codigo"), msg = $("#bp-msg");
@@ -1279,6 +1306,9 @@
       msg.replaceChildren(h("p", { class: "bp-erro" }, r.ok
         ? (r.json.aviso ? `Nenhum caso com o código ${codigo}. ${r.json.aviso}` : `Nenhum caso com o código ${codigo}. Confira se é a etiqueta do Mercado Livre, ou busque pelo pedido ou comprador na lista.`)
         : r.json.erro || "Não foi possível procurar."));
+      // v1.24.0: a etiqueta de volta nem sempre aparece no ML: a equipe aponta o caso ou digita a venda, e a etiqueta fica ligada
+      const num = r.ok ? (r.json.codigos || []).find((c) => /^\d{8,}$/.test(c)) : null;
+      if (num) msg.append(blocoVincular(num, r.json.candidatos || []));
       campo.select();
       return;
     }

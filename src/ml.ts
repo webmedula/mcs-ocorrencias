@@ -205,6 +205,7 @@ async function sincronizarAgora(): Promise<ResultadoSync> {
     // v1.21.2: casos antigos (inclusive resolvidos) com o número do envio no lugar do pedido
     try { await repararPedidosDeEnvio(c.user_id); } catch (e: any) { console.error(`[ml] reparo de pedidos: ${e?.message}`); }
     try { await reclassificarMotivos(); } catch (e: any) { console.error(`[ml] motivos: ${e?.message}`); }
+    try { await buscarEntregasNaoRealizadas(c.user_id); } catch (e: any) { console.error(`[ml] entregas não realizadas: ${e?.message}`); if (e instanceof MlErro && e.status === 401) throw e; }
     try { await refazerFretesDevolucao(c.user_id); } catch (e: any) { console.error(`[ml] fretes de devolução: ${e?.message}`); }
     db.prepare("UPDATE ml_conexao SET ultima_sync = datetime('now'), ultimo_erro = NULL WHERE id = 1").run();
   } catch (e: any) {
@@ -786,6 +787,42 @@ export async function importarEnvioDevolvido(codigos: string[], autor: string): 
   return { id: null, aviso: aviso ?? (motivos.length ? `Consulta no ML: ${motivos.join("; ")}.` : null) };
 }
 
+/** v1.24.0: procura nas vendas recentes as entregas que não foram feitas (sem reclamação) e já abre o caso, "Em trânsito".
+ *  Necessário porque a etiqueta colada no pacote que volta nem sempre é um envio que a API do ML mostra
+ *  (ex.: bipe 48605953439 dá 404 em /shipments; envio de ida 48449886999). Assim a devolução já está na Central
+ *  e, no bipe, a equipe só aponta qual caso é aquele pacote. Cada venda é consultada até ter resposta final. */
+export async function buscarEntregasNaoRealizadas(vendedor: string, maxEnvios = 15, dias = 45): Promise<number> {
+  const desde = new Date(Date.now() - dias * 864e5).toISOString().replace(/\.\d+Z$/, ".000-00:00");
+  const visto = db.prepare("SELECT 1 FROM ml_pedidos_vistos WHERE pedido = ?");
+  const marcar = db.prepare("INSERT OR IGNORE INTO ml_pedidos_vistos (pedido) VALUES (?)");
+  const temDevolucao = db.prepare(
+    "SELECT 1 FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id WHERE o.origem = 'ml' AND o.pedido = ? AND o.anonimizada = 0");
+  let abertos = 0, consultas = 0;
+  for (let offset = 0; offset < 400; offset += 50) {
+    const q = new URLSearchParams({ seller: vendedor, sort: "date_desc", "order.date_created.from": desde, limit: "50", offset: String(offset) });
+    const lista = listaDe(await ml(`/orders/search?${q}`));
+    for (const o of lista) {
+      const pedido = String(o?.id ?? ""), sid = o?.shipping?.id;
+      const tags: string[] = Array.isArray(o?.tags) ? o.tags : [];
+      if (!pedido || !sid || !(tags.includes("not_delivered") || o.status === "cancelled")) continue;
+      if (visto.get(pedido)) continue;
+      if (temDevolucao.get(pedido)) { marcar.run(pedido); continue; }
+      if (consultas >= maxEnvios) return abertos;
+      consultas++;
+      let envio: any;
+      try { envio = await ml(`/shipments/${encodeURIComponent(String(sid))}`); }
+      catch (e: any) { if (e instanceof MlErro && e.status === 401) throw e; continue; }
+      if (envioVoltou(envio)) {
+        await abrirCasoEntregaFalhou(envio, pedido, vendedor, "Central (sincronização)", null, true);
+        marcar.run(pedido);
+        abertos++;
+      } else if (["delivered", "cancelled"].includes(String(envio?.status ?? ""))) marcar.run(pedido); // resposta final: não volta
+    }
+    if (lista.length < 50) break;
+  }
+  return abertos;
+}
+
 /** v1.23.4: diagnóstico de um código bipado: o que o ML devolve para o envio e o pedido, sem tratamento. */
 export async function envioBruto(codigo: string): Promise<Record<string, unknown>> {
   const c = conexao();
@@ -800,15 +837,19 @@ export async function envioBruto(codigo: string): Promise<Record<string, unknown
     pedido: pedido ? { id: pedido.id, status: pedido.status, seller: pedido.seller?.id, shipping: pedido.shipping } : null, envio_de_ida: ida };
 }
 
-async function abrirCasoEntregaFalhou(envio: any, pedido: string, vendedor: string, autor: string, volta: any = null): Promise<number> {
+async function abrirCasoEntregaFalhou(envio: any, pedido: string, vendedor: string, autor: string, volta: any = null, aCaminho = false): Promise<number> {
   const motivo = volta && envio === volta ? "entrega não realizada" : motivoDoEnvio(envio);
-  const textoEvento = `Pacote devolvido pelo Mercado Envios (${motivo}), sem reclamação no Mercado Livre. Bipado na MCS: devolução recebida, a conferir.`;
+  // v1.24.0: aCaminho = achado pela Central na sincronização, antes de o pacote chegar: fica "Em trânsito" até ser bipado
+  const textoEvento = aCaminho
+    ? `Entrega não realizada no Mercado Livre (${motivo}), sem reclamação: o pacote está voltando para a MCS. Ao chegar, bipe a etiqueta.`
+    : `Pacote devolvido pelo Mercado Envios (${motivo}), sem reclamação no Mercado Livre. Bipado na MCS: devolução recebida, a conferir.`;
   const novaDevolucao = (ocId: number) => {
     db.prepare(
       `INSERT INTO devolucoes (ocorrencia_id, origem, status, ml_status, ml_subtype, envio_id, envio_status, recebida_em, frete_revisto)
-       VALUES (?, 'entrega', 'recebida', 'entrega_nao_realizada', ?, ?, ?, datetime('now'), ?)`,
-    ).run(ocId, envio.substatus ?? null, String((volta ?? envio).id), (volta ?? envio).status ?? null, volta ? 0 : 1);
-    db.prepare("UPDATE ocorrencias SET tratar = 1, atualizado_em = datetime('now') WHERE id = ?").run(ocId);
+       VALUES (?, 'entrega', ?, ?, ?, ?, ?, ${aCaminho ? "NULL" : "datetime('now')"}, ?)`,
+    ).run(ocId, aCaminho ? "em_transito" : "recebida", aCaminho ? "entrega_a_caminho" : "entrega_nao_realizada",
+      envio.substatus ?? null, String((volta ?? envio).id), (volta ?? envio).status ?? null, volta ? 0 : 1);
+    if (!aCaminho) db.prepare("UPDATE ocorrencias SET tratar = 1, atualizado_em = datetime('now') WHERE id = ?").run(ocId);
     db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)").run(ocId, textoEvento, autor);
   };
   // Já existe caso deste pedido (ex.: reclamação aberta depois): só acrescenta a devolução

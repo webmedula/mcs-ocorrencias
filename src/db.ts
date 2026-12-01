@@ -389,3 +389,11 @@ if (!colunasDev120.includes("perda_origem")) {
     db.exec("UPDATE devolucoes SET frete_ml_centavos = frete_centavos, frete_centavos = NULL, frete_origem = NULL WHERE frete_origem = 'ml'");
   }
 }
+
+// v1.24.0: código da etiqueta de volta que a equipe ligou à devolução no bipe (quando o ML não mostra esse envio),
+// e vendas já consultadas na busca de entregas não realizadas
+{
+  const cols = (db.prepare("PRAGMA table_info(devolucoes)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("codigo_volta")) db.exec("ALTER TABLE devolucoes ADD COLUMN codigo_volta TEXT");
+  db.exec("CREATE TABLE IF NOT EXISTS ml_pedidos_vistos (pedido TEXT PRIMARY KEY, visto_em TEXT NOT NULL DEFAULT (datetime('now')))");
+}
