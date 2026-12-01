@@ -86,6 +86,8 @@ export function calcularStatus(i: EntradaStatus): StatusDevolucao {
   if (i.contestacao === "enviada") return "em_contestacao";
   if (i.contestacao === "ganha" || i.contestacao === "perdida") return "encerrada";
   if (e === "cancelled") return "cancelada";
+  // v1.23.0: pacote que voltou sem reclamação (entrega não realizada) só existe depois de bipado na MCS
+  if (s === "entrega_nao_realizada") return i.conferencia ? "conferida" : "recebida";
   if (s === "delivered" || e === "delivered") return i.conferencia ? "conferida" : "recebida";
   if (s === "not_delivered" || e === "not_delivered") return "nao_entregue";
   if (s === "shipped" || e === "shipped") return "em_transito";
@@ -219,7 +221,7 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
     });
     // v1.22.0: pacote bipado na MCS vale mais que o ML ainda dizendo que está a caminho
     const ANTES: StatusDevolucao[] = ["aguardando_liberacao", "liberada", "em_transito", "nao_entregue"];
-    const status: StatusDevolucao = existente?.status === "recebida" && ANTES.includes(calculado) ? "recebida" : calculado;
+    const status: StatusDevolucao = ["recebida", "conferida"].includes(existente?.status) && ANTES.includes(calculado) ? (existente?.conferencia ? "conferida" : "recebida") : calculado;
     const resumo = JSON.stringify({ id: r.returnId, status: r.mlStatus, subtype: r.subtype, tipo: r.tipo, dinheiro: r.dinheiro, envio: r.envioStatus });
 
     if (!existente) {
@@ -450,7 +452,10 @@ export function atualizarDevolucao(ocId: number, e: EdicaoDevolucao, autor: stri
   if (!sets.length) return devolucaoDa(ocId);
 
   const acoes: string[] = (() => { try { return JSON.parse(d.acoes_json ?? "[]"); } catch { return []; } })();
-  const status = calcularStatus({ mlStatus: d.ml_status, envioStatus: d.envio_status, acoes, conferencia, contestacao });
+  const calc = calcularStatus({ mlStatus: d.ml_status, envioStatus: d.envio_status, acoes, conferencia, contestacao });
+  // v1.23.0: pacote já bipado na MCS não volta para "a caminho" só porque o ML ainda não marcou a entrega
+  const PRE: StatusDevolucao[] = ["aguardando_liberacao", "liberada", "em_transito", "nao_entregue"];
+  const status: StatusDevolucao = ["recebida", "conferida"].includes(d.status) && PRE.includes(calc) ? (conferencia ? "conferida" : "recebida") : calc;
   sets.push("status = ?", "atualizado_em = datetime('now')");
   args.push(status, d.id);
   db.transaction(() => {

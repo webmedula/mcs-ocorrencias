@@ -603,6 +603,8 @@ export async function completarContas(max = 10): Promise<number> {
 export async function atualizarOcorrenciaMl(oc: any): Promise<void> {
   const c = conexao();
   if (!c) throw new MlErro(409, "Mercado Livre não conectado.");
+  // v1.23.0: pacote que voltou sem reclamação (entrega não realizada): só conta da venda e custo
+  if (!oc.ml_claim_id) { await atualizarConta(oc.id, oc.pedido, c.user_id); await atualizarCustoTiny(oc.id); return; }
   const claim = await ml(`/post-purchase/v1/claims/${encodeURIComponent(String(oc.ml_claim_id))}`);
   await processarClaim(claim, c.user_id);
   await sincronizarDevolucao(oc.id, claim, c.user_id, true);
@@ -687,4 +689,116 @@ export function iniciarSincronizacaoML(): void {
   const rodar = () => { if (conexao()) void sincronizar(); };
   setTimeout(rodar, 15000).unref();
   setInterval(rodar, config.mlPollMinutes * 60 * 1000).unref();
+}
+
+// ---------- v1.23.0: pacote devolvido sem reclamação (comprador não encontrado no endereço) ----------
+// Quando a entrega falha, o Mercado Envios devolve o pacote ao vendedor sem abrir reclamação: não há claim para importar.
+// O pacote chega com a etiqueta do envio de ida; ao bipar, a Central lê o envio no ML e abre o caso, já "Recebida, a conferir".
+
+const SUBSTATUS_ENTREGA: [RegExp, string][] = [
+  [/receiver_absent|buyer_absent|absent/, "comprador ausente no endereço"],
+  [/bad_address|wrong_address|address|not_found|unknown/, "endereço não encontrado ou incompleto"],
+  [/refused|rejected/, "comprador recusou o pacote"],
+  [/unclaimed|not_picked|not_withdrawn/, "pacote não retirado"],
+  [/damaged|lost|stolen/, "pacote danificado ou extraviado"],
+];
+export function motivoEntregaFalhou(substatus: string | null | undefined): string {
+  const st = String(substatus ?? "").toLowerCase();
+  for (const [re, t] of SUBSTATUS_ENTREGA) if (re.test(st)) return t;
+  return "entrega não realizada";
+}
+
+/** O envio de ida voltou para o vendedor? (não entregue ou devolvido ao remetente) */
+export function envioVoltou(s: any): boolean {
+  const st = String(s?.status ?? "").toLowerCase(), sub = String(s?.substatus ?? "").toLowerCase();
+  return st === "not_delivered" || st === "returned" || /return/.test(sub);
+}
+
+const vendedorDoEnvio = (s: any) => s?.sender_id ?? s?.origin?.sender_id ?? s?.seller_id ?? null;
+
+/** Procura no ML o envio bipado (ou o pedido digitado) e, se for um pacote que voltou sem reclamação, abre o caso.
+ *  Devolve o id da ocorrência (nova ou já existente para o pedido) ou null. */
+export async function importarEnvioDevolvido(codigos: string[], autor: string): Promise<{ id: number | null; aviso: string | null }> {
+  const c = conexao();
+  if (!c) return { id: null, aviso: null };
+  let aviso: string | null = null;
+  for (const cod of codigos.filter((x) => /^\d{10,16}$/.test(x))) {
+    let envio: any = null;
+    try {
+      if (cod.startsWith("2000")) {
+        const o = await ml(`/orders/${encodeURIComponent(cod)}`);
+        const sid = o?.shipping?.id;
+        if (sid) envio = await ml(`/shipments/${encodeURIComponent(String(sid))}`);
+      } else {
+        envio = await ml(`/shipments/${encodeURIComponent(cod)}`);
+      }
+    } catch (e: any) {
+      if (e instanceof MlErro && e.status === 401) throw e;
+      continue; // não é um envio/pedido desta conta
+    }
+    if (!envio?.id) continue;
+    const vend = vendedorDoEnvio(envio);
+    if (vend != null && String(vend) !== String(c.user_id)) continue;
+    const pedido = envio.order_id != null ? String(envio.order_id) : await pedidoDoEnvio(String(envio.id));
+    if (!pedido) continue;
+    if (!envioVoltou(envio)) {
+      aviso = `O Mercado Livre não mostra devolução para este envio (situação: ${envio.status ?? "?"}${envio.substatus ? `, ${envio.substatus}` : ""}).`;
+      continue;
+    }
+    const id = await abrirCasoEntregaFalhou(envio, pedido, c.user_id, autor);
+    return { id, aviso: null };
+  }
+  return { id: null, aviso };
+}
+
+async function abrirCasoEntregaFalhou(envio: any, pedido: string, vendedor: string, autor: string): Promise<number> {
+  const motivo = motivoEntregaFalhou(envio.substatus);
+  const textoEvento = `Pacote devolvido pelo Mercado Envios (${motivo}), sem reclamação no Mercado Livre. Bipado na MCS: devolução recebida, a conferir.`;
+  const novaDevolucao = (ocId: number) => {
+    db.prepare(
+      `INSERT INTO devolucoes (ocorrencia_id, origem, status, ml_status, ml_subtype, envio_id, envio_status, recebida_em, frete_revisto)
+       VALUES (?, 'entrega', 'recebida', 'entrega_nao_realizada', ?, ?, ?, datetime('now'), 1)`,
+    ).run(ocId, envio.substatus ?? null, String(envio.id), envio.status ?? null);
+    db.prepare("UPDATE ocorrencias SET tratar = 1, atualizado_em = datetime('now') WHERE id = ?").run(ocId);
+    db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)").run(ocId, textoEvento, autor);
+  };
+  // Já existe caso deste pedido (ex.: reclamação aberta depois): só acrescenta a devolução
+  const existente = db.prepare("SELECT o.id FROM ocorrencias o WHERE o.origem = 'ml' AND o.pedido = ? AND o.anonimizada = 0 ORDER BY o.id DESC LIMIT 1")
+    .get(pedido) as { id: number } | undefined;
+  if (existente) {
+    if (!db.prepare("SELECT 1 FROM devolucoes WHERE ocorrencia_id = ?").get(existente.id)) db.transaction(() => novaDevolucao(existente.id))();
+    return existente.id;
+  }
+  const { pack, nome, titulo, produtos, bruto } = await dadosDoPedido({ resource: "order", resource_id: pedido });
+  const tiny = await buscarNoTiny(pedido, pack);
+  const descricao = [
+    "Pacote devolvido pelo Mercado Envios: a entrega não foi feita e não há reclamação no Mercado Livre.",
+    `Motivo: ${motivo}${envio.substatus ? ` [${envio.substatus}]` : ""}`,
+    titulo ? `Produto: ${titulo}` : "",
+    `Envio: ${envio.id}`,
+  ].filter(Boolean).join("\n");
+  const resumo = { sem_reclamacao: true, status: "closed", motivo: "Entrega não realizada", motivo_detalhe: motivo, motivo_lido: 1,
+    envio: { id: String(envio.id), status: envio.status ?? null, substatus: envio.substatus ?? null } };
+  let ocId = 0;
+  db.transaction(() => {
+    for (let t = 0; ; t++) {
+      try {
+        const r = db.prepare(
+          `INSERT INTO ocorrencias (protocolo, canal, pedido, tipo, descricao, nome, email, telefone, tiny_status, tiny_json,
+                                    origem, ml_claim_id, ml_json, prazo_em, produto_json)
+           VALUES (?, 'mercado_livre', ?, 'nao_recebido', ?, ?, '', NULL, ?, ?, 'ml', NULL, ?, NULL, ?)`,
+        ).run(gerarProtocolo(), pedido, descricao, nome, tiny.status, tiny.status === "encontrado" ? JSON.stringify(tiny.pedido) : null,
+          JSON.stringify(resumo), produtos.length ? JSON.stringify(produtos) : null);
+        ocId = Number(r.lastInsertRowid);
+        break;
+      } catch (e: any) {
+        if (e?.code === "SQLITE_CONSTRAINT_UNIQUE" && t < 5) continue;
+        throw e;
+      }
+    }
+    novaDevolucao(ocId);
+  })();
+  if (bruto) await atualizarContaVenda(ocId, bruto, vendedor);
+  await atualizarCustoTiny(ocId);
+  return ocId;
 }
