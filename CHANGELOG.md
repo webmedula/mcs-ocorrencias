@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.23.2 — 2026-12-01
+
+- **Bipe da etiqueta de devolução acha a venda.** O pacote que volta vem com uma etiqueta nova, de um envio de volta para a MCS, com outro número (ex.: bipe 48608227567; o envio de ida da venda 2000019473474248 era 48490674819). Agora a Central reconhece esse envio de volta, acha a venda e o envio de ida e abre o caso (ou o caso que já existe para a venda). O número bipado fica guardado na devolução, e o custo desse envio de volta é lido do ML.
+
+## v1.23.1 — 2026-12-01
+
+- **Pacote que volta por compra cancelada com o envio a caminho também abre caso ao bipar.** O ML marca esse envio como "cancelado" e não como "não entregue", e a v1.23.0 não reconhecia isso (ex.: venda 2000019473474248, "o produto retornou porque a pessoa solicitou o cancelamento"). Agora vale todo envio cancelado que chegou a sair para entrega. Se foi cancelado antes de sair, o pacote não volta e nada é aberto.
+- Bipar um pacote cujo pedido já tem caso na Central sem devolução (ex.: pedido de cancelamento, que a Central não acompanha) também acrescenta a devolução ao caso.
+
 ## v1.23.0 — 2026-12-01
 
 - **Devoluções de comprador não encontrado no endereço.** Quando a entrega falha, o Mercado Envios devolve o pacote sem abrir reclamação, e a Central não tinha nada para importar. Agora, ao bipar a etiqueta do pacote (ou digitar o número do pedido no campo do bipe), a Central consulta o envio no Mercado Livre e, se ele voltou ao vendedor, abre o caso já em "Recebida, a conferir" e em "Para tratar", com produto, conta da venda e custo. O motivo aparece no caso (comprador ausente, endereço não encontrado, pacote recusado…). Bipar de novo não duplica.

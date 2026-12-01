@@ -581,26 +581,27 @@ admin.get("/bipar", async (req, res) => {
   if (!codigos.length) return res.status(400).json({ erro: "Bipe a etiqueta do pacote." });
   const marcas = codigos.map(() => "?").join(",");
   // Busca exata (não por trecho): um bipe precisa achar o caso certo, não parecidos
-  const buscar = () => db
+  const buscar = (extra = 0) => db
     .prepare(
       `SELECT o.id, o.protocolo, o.nome, o.pedido, o.origem, o.status, d.status AS devolucao, d.conferencia, o.produto_json
        FROM ocorrencias o LEFT JOIN devolucoes d ON d.ocorrencia_id = o.id
        WHERE o.anonimizada = 0 AND (
          UPPER(o.protocolo) IN (${marcas}) OR o.pedido IN (${marcas}) OR o.ml_claim_id IN (${marcas})
          OR d.envio_id IN (${marcas}) OR d.return_id IN (${marcas}) OR UPPER(d.rastreio) IN (${marcas})
-         OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id IN (${marcas})))
+         OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id IN (${marcas})) OR o.id = ?)
        ORDER BY (d.id IS NULL), o.criado_em DESC LIMIT 10`,
     )
-    .all(...Array(7).fill(codigos).flat()) as any[];
+    .all(...Array(7).fill(codigos).flat(), extra) as any[];
   let achados = buscar();
   let aviso: string | null = null;
   let novo = false;
   // v1.23.0: nada na Central: pode ser um pacote que voltou sem reclamação (comprador não encontrado no endereço)
-  if (!achados.length) {
+  // v1.23.1: também quando só acha casos sem devolução (ex.: pedido de cancelamento, que a Central não acompanha)
+  if (!achados.some((r) => r.devolucao)) {
     try {
       const r = await importarEnvioDevolvido(codigos, nomeDoAtor(req.ator!));
       aviso = r.aviso;
-      if (r.id) { novo = true; achados = buscar(); }
+      if (r.id) { novo = true; achados = buscar(r.id); }
     } catch (e: any) {
       aviso = `Não consegui consultar o Mercado Livre: ${String(e?.message ?? e).slice(0, 150)}`;
     }

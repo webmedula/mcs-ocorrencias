@@ -711,10 +711,21 @@ export function motivoEntregaFalhou(substatus: string | null | undefined): strin
 /** O envio de ida voltou para o vendedor? (não entregue ou devolvido ao remetente) */
 export function envioVoltou(s: any): boolean {
   const st = String(s?.status ?? "").toLowerCase(), sub = String(s?.substatus ?? "").toLowerCase();
-  return st === "not_delivered" || st === "returned" || /return/.test(sub);
+  const hist = s?.status_history ?? {};
+  if (st === "not_delivered" || st === "returned" || /return/.test(sub) || hist.date_returned || hist.date_not_delivered) return true;
+  // v1.23.1: compra cancelada com o pacote já a caminho: o envio fica "cancelled", mas o pacote volta para a MCS
+  // (ex.: venda 2000019473474248, "retornou porque a pessoa solicitou o cancelamento")
+  return st === "cancelled" && Boolean(hist.date_shipped || hist.date_first_visit);
+}
+
+/** Motivo da volta do pacote, pelo envio (status, substatus). */
+export function motivoDoEnvio(s: any): string {
+  if (String(s?.status ?? "").toLowerCase() === "cancelled") return "compra cancelada com o pacote a caminho";
+  return motivoEntregaFalhou(s?.substatus);
 }
 
 const vendedorDoEnvio = (s: any) => s?.sender_id ?? s?.origin?.sender_id ?? s?.seller_id ?? null;
+const destinatarioDoEnvio = (s: any) => s?.receiver_id ?? s?.destination?.receiver_id ?? null;
 
 /** Procura no ML o envio bipado (ou o pedido digitado) e, se for um pacote que voltou sem reclamação, abre o caso.
  *  Devolve o id da ocorrência (nova ou já existente para o pedido) ou null. */
@@ -738,9 +749,23 @@ export async function importarEnvioDevolvido(codigos: string[], autor: string): 
     }
     if (!envio?.id) continue;
     const vend = vendedorDoEnvio(envio);
-    if (vend != null && String(vend) !== String(c.user_id)) continue;
+    // v1.23.2: a etiqueta colada no pacote que volta é de um envio NOVO, de volta para a MCS (a MCS é a destinatária).
+    // Ex.: bipe 48608227567 (volta) da venda 2000019473474248, cujo envio de ida era 48490674819.
+    const ehVolta = String(destinatarioDoEnvio(envio) ?? "") === String(c.user_id) && String(vend ?? "") !== String(c.user_id);
+    if (!ehVolta && vend != null && String(vend) !== String(c.user_id)) continue;
     const pedido = envio.order_id != null ? String(envio.order_id) : await pedidoDoEnvio(String(envio.id));
     if (!pedido) continue;
+    if (ehVolta) {
+      // motivo pelo envio de ida do pedido
+      let ida: any = null;
+      try {
+        const o = await ml(`/orders/${encodeURIComponent(pedido)}`);
+        const sid = o?.shipping?.id;
+        if (sid && String(sid) !== String(envio.id)) ida = await ml(`/shipments/${encodeURIComponent(String(sid))}`);
+      } catch (e: any) { if (e instanceof MlErro && e.status === 401) throw e; }
+      const id = await abrirCasoEntregaFalhou(ida?.id ? ida : envio, pedido, c.user_id, autor, envio);
+      return { id, aviso: null };
+    }
     if (!envioVoltou(envio)) {
       aviso = `O Mercado Livre não mostra devolução para este envio (situação: ${envio.status ?? "?"}${envio.substatus ? `, ${envio.substatus}` : ""}).`;
       continue;
@@ -751,14 +776,14 @@ export async function importarEnvioDevolvido(codigos: string[], autor: string): 
   return { id: null, aviso };
 }
 
-async function abrirCasoEntregaFalhou(envio: any, pedido: string, vendedor: string, autor: string): Promise<number> {
-  const motivo = motivoEntregaFalhou(envio.substatus);
+async function abrirCasoEntregaFalhou(envio: any, pedido: string, vendedor: string, autor: string, volta: any = null): Promise<number> {
+  const motivo = volta && envio === volta ? "entrega não realizada" : motivoDoEnvio(envio);
   const textoEvento = `Pacote devolvido pelo Mercado Envios (${motivo}), sem reclamação no Mercado Livre. Bipado na MCS: devolução recebida, a conferir.`;
   const novaDevolucao = (ocId: number) => {
     db.prepare(
       `INSERT INTO devolucoes (ocorrencia_id, origem, status, ml_status, ml_subtype, envio_id, envio_status, recebida_em, frete_revisto)
-       VALUES (?, 'entrega', 'recebida', 'entrega_nao_realizada', ?, ?, ?, datetime('now'), 1)`,
-    ).run(ocId, envio.substatus ?? null, String(envio.id), envio.status ?? null);
+       VALUES (?, 'entrega', 'recebida', 'entrega_nao_realizada', ?, ?, ?, datetime('now'), ?)`,
+    ).run(ocId, envio.substatus ?? null, String((volta ?? envio).id), (volta ?? envio).status ?? null, volta ? 0 : 1);
     db.prepare("UPDATE ocorrencias SET tratar = 1, atualizado_em = datetime('now') WHERE id = ?").run(ocId);
     db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)").run(ocId, textoEvento, autor);
   };
