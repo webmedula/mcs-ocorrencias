@@ -630,8 +630,10 @@ function candidatosDoBipe() {
   return (db.prepare(
     `SELECT o.protocolo, o.nome, o.pedido, d.status AS devolucao, o.produto_json, d.origem
      FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id
-     WHERE o.anonimizada = 0 AND d.codigo_volta IS NULL AND d.status IN ('em_transito', 'nao_entregue', 'liberada')
-     ORDER BY (d.origem = 'entrega') DESC, o.criado_em DESC LIMIT 15`,
+     WHERE o.anonimizada = 0 AND d.codigo_volta IS NULL AND (d.status IN ('em_transito', 'nao_entregue', 'liberada')
+       -- v1.24.3: pacote sem reclamação já aberto (pelo bipe da etiqueta de ida ou pela venda) e ainda sem a etiqueta de volta
+       OR (d.origem = 'entrega' AND d.status = 'recebida' AND o.criado_em >= datetime('now', '-30 days')))
+     ORDER BY (d.origem = 'entrega') DESC, o.criado_em DESC LIMIT 20`,
   ).all() as any[]).map(({ produto_json, ...r }) => {
     const p = produtosDe(produto_json)[0];
     return { ...r, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
