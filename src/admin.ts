@@ -608,8 +608,9 @@ admin.get("/bipar", (req, res) => {
 admin.get("/devolucoes", (req, res) => {
   const pagina = Math.max(1, Number(req.query.pagina) || 1);
   const equipe = ehEquipe(req.ator!);
-  const lista = listarDevolucoes({ status: String(req.query.status ?? ""), q: String(req.query.q ?? ""), vista: String(req.query.vista ?? ""), pagina, porPagina: 25,
-    filaDe: equipe ? (req.ator as { id: number }).id : null });
+  // v1.22.2: o Atendimento (funcionário das devoluções) vê todas as devoluções "Para tratar", não só a própria fila
+  const lista = listarDevolucoes({ status: String(req.query.status ?? ""), q: String(req.query.q ?? ""),
+    vista: equipe ? "tratar" : String(req.query.vista ?? ""), pagina, porPagina: 25, filaDe: null });
   // v1.17.0: sem a coluna de custo para o Atendimento
   if (equipe) lista.itens = lista.itens.map((i: any) => ({ ...i, custo: null }));
   res.json({

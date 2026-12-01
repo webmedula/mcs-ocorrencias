@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.22.2 — 2026-12-01
+
+- **Aba Devoluções independente.** O funcionário das devoluções (perfil Atendimento) entra direto na aba Devoluções e não vê mais a aba Ocorrências, com as mensagens que não são para ele. Ali ele vê todas as devoluções "Para tratar", não só a própria fila.
+- **O caso aberto na aba Devoluções mostra só o que importa para a devolução:** conferência, dados da devolução, ações, resultado da venda, nota interna e histórico. Conversa do ML, relato do cliente e dados LGPD ficam na aba Ocorrências, que continua para o gerente, com o link "Ver o caso completo na aba Ocorrências".
+
 ## v1.22.1 — 2026-11-30
 
 - **Aba Devoluções no mesmo layout da aba Ocorrências.** A lista fica à esquerda e o caso abre ao lado, com as abas Conferência e Detalhes do caso, sem trocar de tela. Bipar um pacote abre o caso ali mesmo, já na conferência.
