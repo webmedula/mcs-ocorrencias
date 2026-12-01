@@ -206,6 +206,7 @@ async function sincronizarAgora(): Promise<ResultadoSync> {
     try { await repararPedidosDeEnvio(c.user_id); } catch (e: any) { console.error(`[ml] reparo de pedidos: ${e?.message}`); }
     try { await reclassificarMotivos(); } catch (e: any) { console.error(`[ml] motivos: ${e?.message}`); }
     try { await buscarEntregasNaoRealizadas(c.user_id); } catch (e: any) { console.error(`[ml] entregas não realizadas: ${e?.message}`); if (e instanceof MlErro && e.status === 401) throw e; }
+    try { await ligarEtiquetasDeVolta(); } catch (e: any) { console.error(`[ml] etiquetas de volta: ${e?.message}`); if (e instanceof MlErro && e.status === 401) throw e; }
     try { await refazerFretesDevolucao(c.user_id); } catch (e: any) { console.error(`[ml] fretes de devolução: ${e?.message}`); }
     db.prepare("UPDATE ml_conexao SET ultima_sync = datetime('now'), ultimo_erro = NULL WHERE id = 1").run();
   } catch (e: any) {
@@ -827,6 +828,61 @@ export async function buscarEntregasNaoRealizadas(vendedor: string, maxEnvios = 
   return abertos;
 }
 
+/** v1.24.4: códigos do envio de volta guardados nas devoluções das mediações da venda (ex.: venda 2000019473474248,
+ *  mediação 5613713033 de cancelamento: o envio de volta 48608227567 não aparece em /shipments, nem no pedido). */
+export function codigosDeVolta(resp: any, ida: string | null): string[] {
+  const out = new Set<string>();
+  const anda = (v: any, chave: string, pai: string) => {
+    if (v == null) return;
+    if (Array.isArray(v)) { for (const x of v) anda(x, chave, pai); return; }
+    if (typeof v === "object") { for (const [k, x] of Object.entries(v)) anda(x, k, chave); return; }
+    const t = String(v);
+    const ehEnvio = chave === "shipment_id" || (chave === "id" && /shipments?|shipping/.test(pai));
+    if (ehEnvio && /^\d{10,13}$/.test(t)) out.add(t);
+    else if (chave === "tracking_number" && /^[A-Z0-9]{8,30}$/i.test(t)) out.add(t.toUpperCase());
+  };
+  anda(resp, "", "");
+  if (ida) out.delete(ida);
+  return [...out];
+}
+
+/** Liga à devolução sem etiqueta de volta o primeiro código de envio achado nas devoluções das mediações da venda. */
+export async function ligarEtiquetaDeVolta(ocId: number, pedido: string, ida: string | null): Promise<string | null> {
+  let o: any;
+  try { o = await ml(`/orders/${encodeURIComponent(pedido)}`); }
+  catch (e: any) { if (e instanceof MlErro && e.status === 401) throw e; return null; }
+  for (const m of Array.isArray(o?.mediations) ? o.mediations : []) {
+    if (!m?.id) continue;
+    let r: any;
+    try { r = await ml(`/post-purchase/v2/claims/${encodeURIComponent(String(m.id))}/returns`); }
+    catch (e: any) { if (e instanceof MlErro && e.status === 401) throw e; continue; }
+    const cod = codigosDeVolta(r, ida ?? (o?.shipping?.id != null ? String(o.shipping.id) : null)).find((x) => /^\d+$/.test(x));
+    if (cod) {
+      const mudou = db.prepare("UPDATE devolucoes SET codigo_volta = ? WHERE ocorrencia_id = ? AND codigo_volta IS NULL").run(cod, ocId).changes;
+      if (mudou) db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
+        .run(ocId, `Etiqueta de volta ${cod} lida no Mercado Livre (devolução da mediação ${m.id}).`, "Central (sincronização)");
+      return cod;
+    }
+  }
+  return null;
+}
+
+/** Na sincronização: procura a etiqueta de volta das devoluções sem reclamação que ainda não têm uma. Cada uma é tentada uma vez. */
+export async function ligarEtiquetasDeVolta(max = 10): Promise<number> {
+  const pend = db.prepare(
+    `SELECT o.id, o.pedido, d.envio_id FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id
+     WHERE o.origem = 'ml' AND o.anonimizada = 0 AND d.origem = 'entrega' AND d.codigo_volta IS NULL
+       AND o.criado_em >= datetime('now', '-45 days')
+       AND NOT EXISTS (SELECT 1 FROM ml_pedidos_vistos v WHERE v.pedido = 'volta:' || o.pedido)
+     ORDER BY o.id DESC LIMIT ?`).all(max) as { id: number; pedido: string; envio_id: string | null }[];
+  let n = 0;
+  for (const p of pend) {
+    if (await ligarEtiquetaDeVolta(p.id, p.pedido, p.envio_id)) n++;
+    db.prepare("INSERT OR IGNORE INTO ml_pedidos_vistos (pedido) VALUES (?)").run(`volta:${p.pedido}`);
+  }
+  return n;
+}
+
 /** v1.23.4: diagnóstico de um código bipado: o que o ML devolve para o envio e o pedido, sem tratamento.
  *  v1.24.3: com o número da venda (2000...), lê também outros endereços do ML sobre o envio de ida e a venda, e com
  *  `procurar` diz em quais respostas aparece o código da etiqueta de volta (para descobrir onde o ML guarda esse envio). */
@@ -846,6 +902,11 @@ export async function envioBruto(codigo: string, procurar = ""): Promise<Record<
         `/shipments/${sid}/returns`, `/shipments/${sid}/carrier`, `/shipments/${sid}/costs`, `/shipments/${sid}/sla`,
         `/shipments/${sid}/delays`, `/marketplace/shipments/${sid}`, `/shipments/${sid}/tracking`] : []),
     ];
+    // v1.24.4: a venda pode ter mediação (reclamação de cancelamento): a devolução e o envio de volta ficam nela
+    for (const m of Array.isArray(pedido?.mediations) ? pedido.mediations : []) {
+      const mid = enc(String(m?.id ?? ""));
+      if (mid) caminhos.push(`/post-purchase/v1/claims/${mid}`, `/post-purchase/v2/claims/${mid}/returns`, `/post-purchase/v1/claims/${mid}/returns`);
+    }
     const respostas: Record<string, unknown> = {};
     for (const cam of caminhos) respostas[cam] = cam === caminhos[0] ? pedido : await tenta(cam);
     const alvo = procurar.replace(/\D/g, "");

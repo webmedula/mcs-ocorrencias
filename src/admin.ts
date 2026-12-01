@@ -18,7 +18,7 @@ import QRCode from "qrcode";
 import { registrar, checarFalhas, checarLoginNovo } from "./registro.js";
 import { anonimizar, excluir, exportarDados } from "./lgpd.js";
 import { fazerBackup, listarBackups, pastaBackups } from "./rotinas.js";
-import { MlErro, atualizarContaAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
+import { MlErro, atualizarContaAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, ligarEtiquetasDeVolta, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
 import multer from "multer";
 import {
   MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, listarDevolucoes,
@@ -608,6 +608,10 @@ admin.get("/bipar", async (req, res) => {
     } catch (e: any) {
       aviso = `Não consegui consultar o Mercado Livre: ${String(e?.message ?? e).slice(0, 150)}`;
     }
+  }
+  // v1.24.4: ainda nada: tenta ler agora a etiqueta de volta das devoluções sem reclamação (nas mediações da venda)
+  if (!achados.length) {
+    try { if (await ligarEtiquetasDeVolta(5)) achados = buscar(); } catch { /* segue com a lista */ }
   }
   const itens = achados.map((r: any) => itemDoBipe(r, req));
   // v1.24.0: nada achado: mostra as devoluções sem reclamação que ainda não chegaram, para a equipe apontar qual é o pacote
