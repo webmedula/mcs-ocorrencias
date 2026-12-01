@@ -99,7 +99,8 @@ describe("importação, conferência e custos", () => {
     const d = devolucaoDa(oc.id);
     expect(d).toMatchObject({ status: "aguardando_liberacao", tipo: "Total", podeLiberar: true, podeContestar: false });
     expect(d.envio).toMatchObject({ rastreio: "BR123", status: "ready_to_ship" });
-    expect(d.custos).toMatchObject({ frete: 18.5, freteOrigem: "ml", reembolso: 200, reembolsoOrigem: "estimado", total: 18.5 });
+    // v1.23.3: o custo do envio de volta do ML é só previsão; o frete (custo da devolução) fica vazio até a equipe digitar
+    expect(d.custos).toMatchObject({ frete: null, freteOrigem: null, freteMl: 18.5, reembolso: 200, reembolsoOrigem: "estimado", total: null });
     expect(d.linkMl).toContain(`/vendas/2000${n}/detalhe`);
   });
 
@@ -118,7 +119,7 @@ describe("importação, conferência e custos", () => {
     await sincronizarDevolucao(oc.id, claim(["return_review_fail"]), VENDEDOR);
     let d = devolucaoDa(oc.id);
     expect(d).toMatchObject({ status: "recebida", podeContestar: true });
-    expect(d.custos.frete).toBe(30);
+    expect(d.custos).toMatchObject({ frete: null, freteMl: 30 });
     const eventos = db.prepare("SELECT texto FROM eventos WHERE ocorrencia_id = ?").all(oc.id).map((e: any) => e.texto);
     expect(eventos).toContain("Devolução: Recebida, a conferir.");
 

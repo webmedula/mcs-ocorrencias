@@ -724,9 +724,13 @@
     const cv = o.conta || {};
     const prevista = typeof cv.etiquetaPrevista === "number" ? cv.etiquetaPrevista : null;
     if (prevista != null) iFrete.placeholder = emReais(prevista);
+    // v1.23.3: o custo do envio de volta informado pelo ML é só previsão (o ML nem sempre cobra)
+    const freteMl = typeof c.freteMl === "number" ? c.freteMl : null;
     const dicaFrete = h("p", { class: "dica-campo" }, prevista != null
       ? `Prevista pela mensagem do mediador: ${reaisTxt(prevista)}. O frete de ida e as tarifas já estão na Conta da venda.`
-      : "O frete de ida e as tarifas já estão na Conta da venda: aqui vai só a etiqueta da devolução.");
+      : freteMl != null
+        ? `O ML informa ${reaisTxt(freteMl)} de custo do envio de volta, mas nem sempre cobra. Só entra na conta quando aparecer cobrado no faturamento ("Tarifa de devolução") ou se você digitar aqui.`
+        : "O frete de ida e as tarifas já estão na Conta da venda: aqui vai só a etiqueta da devolução.");
     const alertaFrete = h("p", { class: "faixa aviso-f oculto", role: "alert" });
     const conferirFrete = () => {
       const v = lerReais(iFrete.value);
@@ -862,7 +866,8 @@
         ["Tarifa de venda", c.tarifa == null ? null : -c.tarifa, ""],
         ["Envio (frete de ida)", c.freteIda == null ? null : -c.freteIda, ""],
         ...(c.freteCobrado ? [["Envio cobrado à parte (faturamento)", -c.freteCobrado, ""]] : []),
-        ["Etiqueta de devolução", c.etiqueta == null ? null : -c.etiqueta, etiquetaNota],
+        ["Etiqueta de devolução", c.etiqueta == null ? (typeof c.etiquetaMl === "number" ? { info: c.etiquetaMl } : null) : -c.etiqueta,
+          c.etiqueta == null && typeof c.etiquetaMl === "number" ? " (prevista pelo ML, ainda não cobrada: fora do total)" : etiquetaNota],
       ]),
       grupo(`Cancelamentos${c.cancelamentos != null ? " " + sinal(c.cancelamentos) : ""}`, [
         ["Cancelamento do produto", c.cancelProduto ? -c.cancelProduto : null, " (devolvido ao comprador)"],

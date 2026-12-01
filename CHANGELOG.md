@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.23.3 — 2026-12-01
+
+- **Etiqueta de devolução só entra na conta quando é cobrada.** O custo do envio de volta que o ML informa nem sempre é cobrado (ex.: venda 2000019417381108: o ML informa 40,90, mas não cobrou tarifa de devolução e o total é 0,00). Agora esse valor aparece só como previsão ("prevista pelo ML, ainda não cobrada: fora do total"). Na conta entra a etiqueta cobrada no faturamento ("Tarifa de devolução"), a digitada no quadro da devolução ou a prevista na mensagem do mediador.
+- O campo "Etiqueta da devolução" dos custos da devolução fica só com o que a equipe digita. Os valores que tinham vindo do ML passam para a previsão.
+
 ## v1.23.2 — 2026-12-01
 
 - **Bipe da etiqueta de devolução acha a venda.** O pacote que volta vem com uma etiqueta nova, de um envio de volta para a MCS, com outro número (ex.: bipe 48608227567; o envio de ida da venda 2000019473474248 era 48490674819). Agora a Central reconhece esse envio de volta, acha a venda e o envio de ida e abre o caso (ou o caso que já existe para a venda). O número bipado fica guardado na devolução, e o custo desse envio de volta é lido do ML.
