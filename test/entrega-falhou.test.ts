@@ -19,6 +19,9 @@ mlMock.mockImplementation(async (caminho: string) => {
   if (caminho === "/shipments/46000000003") return { id: 46000000003, status: "not_delivered", substatus: "receiver_absent", sender_id: 12345, order_id: 2000099000000003 };
   if (caminho === "/orders/2000099000000004") return { id: 2000099000000004, shipping: { id: 46000000004 } };
   if (caminho === "/shipments/46000000004") return { id: 46000000004, status: "not_delivered", substatus: "receiver_absent", sender_id: 99, order_id: 2000099000000004 };
+  if (caminho === "/shipments/48490674819") return { id: 48490674819, status: "cancelled", substatus: null, sender_id: 99, order_id: 2000019473474248,
+    status_history: { date_shipped: "2026-11-12T10:00:00.000-03:00", date_cancelled: "2026-11-20T10:00:00.000-03:00" } };
+  if (caminho === "/shipments/46000000005") return { id: 46000000005, status: "cancelled", substatus: null, sender_id: 99, order_id: 2000099000000005, status_history: {} };
   if (caminho.startsWith("/orders/")) return { id: Number(caminho.split("/")[2]), buyer: { nickname: "COMPRADOR TESTE" }, order_items: [] };
   throw Object.assign(new Error("não encontrado"), { status: 404 });
 });
@@ -46,6 +49,15 @@ describe("pacote devolvido sem reclamação (entrega não realizada)", () => {
   it("aceita o número do pedido digitado", async () => {
     const r = await importarEnvioDevolvido(["2000099000000004"], "Func");
     expect(r.id).toBeTruthy();
+  });
+
+  it("compra cancelada com o pacote a caminho abre o caso (venda 2000019473474248, v1.23.1)", async () => {
+    const r = await importarEnvioDevolvido(["48490674819"], "Func");
+    expect(r.id).toBeTruthy();
+    const o = db.prepare("SELECT descricao FROM ocorrencias WHERE id = ?").get(r.id) as any;
+    expect(o.descricao).toMatch(/compra cancelada com o pacote a caminho/);
+    // cancelada antes de sair: o pacote não volta, não abre caso
+    expect((await importarEnvioDevolvido(["46000000005"], "Func")).id).toBeNull();
   });
 
   it("envio entregue ou de outro vendedor não abre caso", async () => {

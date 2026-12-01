@@ -596,7 +596,8 @@ admin.get("/bipar", async (req, res) => {
   let aviso: string | null = null;
   let novo = false;
   // v1.23.0: nada na Central: pode ser um pacote que voltou sem reclamação (comprador não encontrado no endereço)
-  if (!achados.length) {
+  // v1.23.1: também quando só acha casos sem devolução (ex.: pedido de cancelamento, que a Central não acompanha)
+  if (!achados.some((r) => r.devolucao)) {
     try {
       const r = await importarEnvioDevolvido(codigos, nomeDoAtor(req.ator!));
       aviso = r.aviso;

@@ -711,7 +711,17 @@ export function motivoEntregaFalhou(substatus: string | null | undefined): strin
 /** O envio de ida voltou para o vendedor? (não entregue ou devolvido ao remetente) */
 export function envioVoltou(s: any): boolean {
   const st = String(s?.status ?? "").toLowerCase(), sub = String(s?.substatus ?? "").toLowerCase();
-  return st === "not_delivered" || st === "returned" || /return/.test(sub);
+  const hist = s?.status_history ?? {};
+  if (st === "not_delivered" || st === "returned" || /return/.test(sub) || hist.date_returned || hist.date_not_delivered) return true;
+  // v1.23.1: compra cancelada com o pacote já a caminho: o envio fica "cancelled", mas o pacote volta para a MCS
+  // (ex.: venda 2000019473474248, "retornou porque a pessoa solicitou o cancelamento")
+  return st === "cancelled" && Boolean(hist.date_shipped || hist.date_first_visit);
+}
+
+/** Motivo da volta do pacote, pelo envio (status, substatus). */
+export function motivoDoEnvio(s: any): string {
+  if (String(s?.status ?? "").toLowerCase() === "cancelled") return "compra cancelada com o pacote a caminho";
+  return motivoEntregaFalhou(s?.substatus);
 }
 
 const vendedorDoEnvio = (s: any) => s?.sender_id ?? s?.origin?.sender_id ?? s?.seller_id ?? null;
@@ -752,7 +762,7 @@ export async function importarEnvioDevolvido(codigos: string[], autor: string): 
 }
 
 async function abrirCasoEntregaFalhou(envio: any, pedido: string, vendedor: string, autor: string): Promise<number> {
-  const motivo = motivoEntregaFalhou(envio.substatus);
+  const motivo = motivoDoEnvio(envio);
   const textoEvento = `Pacote devolvido pelo Mercado Envios (${motivo}), sem reclamação no Mercado Livre. Bipado na MCS: devolução recebida, a conferir.`;
   const novaDevolucao = (ocId: number) => {
     db.prepare(
