@@ -631,13 +631,21 @@ function itemDoBipe(r: any, req: express.Request) {
 
 /** Devoluções que ainda não chegaram e não têm etiqueta de volta conhecida: entregas não realizadas primeiro. */
 function candidatosDoBipe() {
+  // v1.24.5: as mais prováveis primeiro: entrega não realizada que o ML já deu como devolvida ao vendedor, depois as que
+  // estão voltando, depois as já recebidas sem etiqueta; dentro de cada grupo, a volta mais recente primeiro.
   return (db.prepare(
-    `SELECT o.protocolo, o.nome, o.pedido, d.status AS devolucao, o.produto_json, d.origem
+    `SELECT o.protocolo, o.nome, o.pedido, d.status AS devolucao, o.produto_json, d.origem, d.ml_subtype,
+            COALESCE(d.aberta_em, o.criado_em) AS voltou_em
      FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id
      WHERE o.anonimizada = 0 AND d.codigo_volta IS NULL AND (d.status IN ('em_transito', 'nao_entregue', 'liberada')
        -- v1.24.3: pacote sem reclamação já aberto (pelo bipe da etiqueta de ida ou pela venda) e ainda sem a etiqueta de volta
        OR (d.origem = 'entrega' AND d.status = 'recebida' AND o.criado_em >= datetime('now', '-30 days')))
-     ORDER BY (d.origem = 'entrega') DESC, o.criado_em DESC LIMIT 20`,
+     ORDER BY CASE
+         WHEN d.origem = 'entrega' AND d.status <> 'recebida' AND d.ml_subtype = 'returned' THEN 0
+         WHEN d.origem = 'entrega' AND d.status <> 'recebida' AND d.ml_subtype LIKE '%return%' THEN 1
+         WHEN d.origem = 'entrega' AND d.status <> 'recebida' THEN 2
+         WHEN d.origem = 'entrega' THEN 3 ELSE 4 END,
+       COALESCE(d.aberta_em, o.criado_em) DESC LIMIT 80`,
   ).all() as any[]).map(({ produto_json, ...r }) => {
     const p = produtosDe(produto_json)[0];
     return { ...r, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
