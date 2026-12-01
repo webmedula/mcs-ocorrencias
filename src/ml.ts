@@ -801,7 +801,7 @@ export async function buscarEntregasNaoRealizadas(vendedor: string, maxEnvios = 
   // v1.24.2: busca filtrada (canceladas e "não entregue") em vez das últimas 400 vendas: com muitas vendas, as de
   // 2 ou 3 semanas atrás nunca eram lidas (ex.: venda 2000019473474248, cancelada com o pacote a caminho).
   // O filtro do lado do código continua, caso o ML ignore algum filtro da busca.
-  for (const filtro of [{ "order.status": "cancelled" }, { tags: "not_delivered" }])
+  for (const filtro of [{ "order.status": "cancelled" }, { tags: "not_delivered" }] as Record<string, string>[])
   for (let offset = 0; offset < 1000; offset += 50) {
     const q = new URLSearchParams({ seller: vendedor, ...filtro, sort: "date_desc", "order.date_created.from": desde, limit: "50", offset: String(offset) });
     const lista = listaDe(await ml(`/orders/search?${q}`));
