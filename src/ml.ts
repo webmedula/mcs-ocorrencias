@@ -791,15 +791,19 @@ export async function importarEnvioDevolvido(codigos: string[], autor: string): 
  *  Necessário porque a etiqueta colada no pacote que volta nem sempre é um envio que a API do ML mostra
  *  (ex.: bipe 48605953439 dá 404 em /shipments; envio de ida 48449886999). Assim a devolução já está na Central
  *  e, no bipe, a equipe só aponta qual caso é aquele pacote. Cada venda é consultada até ter resposta final. */
-export async function buscarEntregasNaoRealizadas(vendedor: string, maxEnvios = 15, dias = 45): Promise<number> {
+export async function buscarEntregasNaoRealizadas(vendedor: string, maxEnvios = 30, dias = 45): Promise<number> {
   const desde = new Date(Date.now() - dias * 864e5).toISOString().replace(/\.\d+Z$/, ".000-00:00");
   const visto = db.prepare("SELECT 1 FROM ml_pedidos_vistos WHERE pedido = ?");
   const marcar = db.prepare("INSERT OR IGNORE INTO ml_pedidos_vistos (pedido) VALUES (?)");
   const temDevolucao = db.prepare(
     "SELECT 1 FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id WHERE o.origem = 'ml' AND o.pedido = ? AND o.anonimizada = 0");
   let abertos = 0, consultas = 0;
-  for (let offset = 0; offset < 400; offset += 50) {
-    const q = new URLSearchParams({ seller: vendedor, sort: "date_desc", "order.date_created.from": desde, limit: "50", offset: String(offset) });
+  // v1.24.2: busca filtrada (canceladas e "não entregue") em vez das últimas 400 vendas: com muitas vendas, as de
+  // 2 ou 3 semanas atrás nunca eram lidas (ex.: venda 2000019473474248, cancelada com o pacote a caminho).
+  // O filtro do lado do código continua, caso o ML ignore algum filtro da busca.
+  for (const filtro of [{ "order.status": "cancelled" }, { tags: "not_delivered" }] as Record<string, string>[])
+  for (let offset = 0; offset < 1000; offset += 50) {
+    const q = new URLSearchParams({ seller: vendedor, ...filtro, sort: "date_desc", "order.date_created.from": desde, limit: "50", offset: String(offset) });
     const lista = listaDe(await ml(`/orders/search?${q}`));
     for (const o of lista) {
       const pedido = String(o?.id ?? ""), sid = o?.shipping?.id;

@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.24.2 — 2026-12-01
+
+- **Busca de entregas não realizadas alcança vendas mais antigas.** A sincronização lia só as últimas 400 vendas e, com o volume da MCS, as de 2 ou 3 semanas atrás ficavam de fora (ex.: venda 2000019473474248, cancelada com o pacote a caminho). Agora busca direto as vendas canceladas e as marcadas "não entregue" dos últimos 45 dias, até 30 consultas de envio por rodada.
+
 ## v1.24.1 — 2026-12-01
 
 - **Conta da venda com reembolso do frete do comprador.** Quando o ML devolve ao comprador também o frete que ele pagou ("Cancelamento de pagamento do frete (por conta do comprador)"), ele cancela a tarifa de envio inteira, inclusive a parte do comprador. A Central agora conta esse estorno inteiro e mostra a linha do frete devolvido separada do produto. Ex.: venda 2000019521434538 passa de -17,99 para 0,00, igual ao ML. Vale para os casos antigos também (a conta é calculada na hora).
