@@ -490,7 +490,7 @@
   function blocoMl(o) {
     const c = o.ml.claim || {};
     const linhas = [
-      ["Reclamação", c.id], ["Tipo", TIPO_CLAIM[c.type] || c.type], ["Etapa", c.stage === "dispute" ? "Em disputa (mediação do ML)" : c.stage === "claim" ? "Reclamação (você pode resolver)" : c.stage],
+      ["Reclamação", c.sem_reclamacao ? "Nenhuma (pacote devolvido pelo Mercado Envios)" : c.id], ["Envio de ida", c.envio?.id], ["Tipo", TIPO_CLAIM[c.type] || c.type], ["Etapa", c.stage === "dispute" ? "Em disputa (mediação do ML)" : c.stage === "claim" ? "Reclamação (você pode resolver)" : c.stage],
       ["Motivo", c.motivo_detalhe || motivoMl(c.motivo || c.reason_id)], ["Situação", c.status === "closed" ? "Encerrada" : "Aberta"],
       ["Prazo", o.prazo_em ? fmt(o.prazo_em) : null],
     ].filter((x) => x[1]);
@@ -574,6 +574,8 @@
             h("time", {}, fmt(m.data)))))
       : h("p", { class: "aviso" }, "Ainda não há mensagens nesta reclamação.");
     const caixa = h("div", {}, h("h3", {}, "Conversa no Mercado Livre"), conversa);
+    if (o.ml.claim?.sem_reclamacao) return h("div", {}, h("h3", {}, "Conversa no Mercado Livre"),
+      h("p", { class: "aviso" }, "Pacote devolvido pelo Mercado Envios (entrega não realizada): não há reclamação nem conversa no Mercado Livre."));
     if (o.ml.encerrada) { caixa.append(h("p", { class: "aviso" }, "Reclamação encerrada: não é possível enviar novas mensagens.")); return caixa; }
     const para = o.ml.destinatario === "mediator" ? "ao mediador do Mercado Livre" : "ao comprador";
     const txt = h("textarea", { id: "d-ml", rows: "4", maxlength: "2000" });
@@ -1270,12 +1272,17 @@
     if (!r.ok || !itens.length) {
       bipe(false);
       msg.replaceChildren(h("p", { class: "bp-erro" }, r.ok
-        ? `Nenhum caso com o código ${codigo}. Confira se é a etiqueta do Mercado Livre, ou busque pelo pedido ou comprador na lista.`
+        ? (r.json.aviso ? `Nenhum caso com o código ${codigo}. ${r.json.aviso}` : `Nenhum caso com o código ${codigo}. Confira se é a etiqueta do Mercado Livre, ou busque pelo pedido ou comprador na lista.`)
         : r.json.erro || "Não foi possível procurar."));
       campo.select();
       return;
     }
-    if (itens.length === 1) { bipe(true); msg.replaceChildren(); campo.value = ""; abrirBipado(itens[0].protocolo); return; }
+    if (itens.length === 1) {
+      bipe(true); campo.value = "";
+      // v1.23.0: pacote que voltou sem reclamação (comprador não encontrado): o caso foi aberto agora
+      msg.replaceChildren(...(r.json.novo ? [h("p", { class: "aviso" }, `Pacote devolvido pelo Mercado Envios sem reclamação: caso ${itens[0].protocolo} aberto e marcado como recebido.`)] : []));
+      abrirBipado(itens[0].protocolo); return;
+    }
     bipe(true);
     msg.replaceChildren(h("div", { class: "bp-opcoes" }, h("p", { class: "aviso" }, `${itens.length} casos com esse código. Escolha:`),
       itens.map((i) => {

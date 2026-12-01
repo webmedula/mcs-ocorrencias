@@ -18,7 +18,7 @@ import QRCode from "qrcode";
 import { registrar, checarFalhas, checarLoginNovo } from "./registro.js";
 import { anonimizar, excluir, exportarDados } from "./lgpd.js";
 import { fazerBackup, listarBackups, pastaBackups } from "./rotinas.js";
-import { MlErro, atualizarContaAgora, atualizarOcorrenciaMl, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
+import { MlErro, atualizarContaAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
 import multer from "multer";
 import {
   MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, listarDevolucoes,
@@ -576,12 +576,12 @@ function marcarBipado(id: number, devolucao: string, autor: string): boolean {
   return chegou;
 }
 
-admin.get("/bipar", (req, res) => {
+admin.get("/bipar", async (req, res) => {
   const codigos = codigosDoBipe(String(req.query.codigo ?? ""));
   if (!codigos.length) return res.status(400).json({ erro: "Bipe a etiqueta do pacote." });
   const marcas = codigos.map(() => "?").join(",");
   // Busca exata (não por trecho): um bipe precisa achar o caso certo, não parecidos
-  const itens = db
+  const buscar = () => db
     .prepare(
       `SELECT o.id, o.protocolo, o.nome, o.pedido, o.origem, o.status, d.status AS devolucao, d.conferencia, o.produto_json
        FROM ocorrencias o LEFT JOIN devolucoes d ON d.ocorrencia_id = o.id
@@ -591,18 +591,31 @@ admin.get("/bipar", (req, res) => {
          OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id IN (${marcas})))
        ORDER BY (d.id IS NULL), o.criado_em DESC LIMIT 10`,
     )
-    .all(...Array(7).fill(codigos).flat())
-    .map((r: any) => {
-      // v1.22.0: pacote de devolução bipado chegou à MCS: vai para "Para tratar", em "Recebida, a conferir"
-      if (r.devolucao) {
-        const chegou = marcarBipado(r.id, r.devolucao, nomeDoAtor(req.ator!));
-        if (chegou) r.devolucao = "recebida";
-      }
-      const { produto_json, id: _id, ...resto } = r;
-      const p = produtosDe(produto_json)[0];
-      return { ...resto, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
-    });
-  res.json({ codigos, itens });
+    .all(...Array(7).fill(codigos).flat()) as any[];
+  let achados = buscar();
+  let aviso: string | null = null;
+  let novo = false;
+  // v1.23.0: nada na Central: pode ser um pacote que voltou sem reclamação (comprador não encontrado no endereço)
+  if (!achados.length) {
+    try {
+      const r = await importarEnvioDevolvido(codigos, nomeDoAtor(req.ator!));
+      aviso = r.aviso;
+      if (r.id) { novo = true; achados = buscar(); }
+    } catch (e: any) {
+      aviso = `Não consegui consultar o Mercado Livre: ${String(e?.message ?? e).slice(0, 150)}`;
+    }
+  }
+  const itens = achados.map((r: any) => {
+    // v1.22.0: pacote de devolução bipado chegou à MCS: vai para "Para tratar", em "Recebida, a conferir"
+    if (r.devolucao) {
+      const chegou = marcarBipado(r.id, r.devolucao, nomeDoAtor(req.ator!));
+      if (chegou) r.devolucao = "recebida";
+    }
+    const { produto_json, id: _id, ...resto } = r;
+    const p = produtosDe(produto_json)[0];
+    return { ...resto, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
+  });
+  res.json({ codigos, itens, aviso, novo });
 });
 
 admin.get("/devolucoes", (req, res) => {

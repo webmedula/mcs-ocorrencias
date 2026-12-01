@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.23.0 — 2026-12-01
+
+- **Devoluções de comprador não encontrado no endereço.** Quando a entrega falha, o Mercado Envios devolve o pacote sem abrir reclamação, e a Central não tinha nada para importar. Agora, ao bipar a etiqueta do pacote (ou digitar o número do pedido no campo do bipe), a Central consulta o envio no Mercado Livre e, se ele voltou ao vendedor, abre o caso já em "Recebida, a conferir" e em "Para tratar", com produto, conta da venda e custo. O motivo aparece no caso (comprador ausente, endereço não encontrado, pacote recusado…). Bipar de novo não duplica.
+- Esses casos não têm conversa nem contestação no ML. O painel avisa isso no lugar da caixa de mensagens.
+- Conferir uma devolução já bipada não volta mais o status para "Em trânsito" ou "Não chegou" quando o ML ainda não marcou a entrega.
+
 ## v1.22.5 — 2026-12-01
 
 - **Desfecho dos casos do Mercado Livre com mais duas opções:** "Em análise", para quando ainda não há definição, e "Finalizado (sem disputa)", para quando não foi preciso disputar. Ficam junto de "Disputa ganha" e "Disputa perdida".
