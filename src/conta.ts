@@ -90,6 +90,9 @@ export function estornosDoPagamento(pagamento: any): { tarifa: number | null; en
     const de = String(ch?.accounts?.from ?? "collector").toLowerCase();
     if (de && de !== "collector") continue;
     const nome = `${ch?.name ?? ""} ${ch?.type ?? ""}`.toLowerCase();
+    // v1.22.3: juros do parcelamento (financing_fee, repassado pelo comprador em financing_transfer) e cupom não fazem
+    // parte da tarifa de venda; contar o estorno deles inflava a "tarifa cancelada" (ex.: MCS-20261125-9TZT34).
+    if (String(ch?.name ?? "").toLowerCase() === "financing_fee" || /coupon|cupom/.test(nome)) continue;
     const ref = typeof ch?.amounts?.refunded === "number" ? Math.round(ch.amounts.refunded * 100) : 0;
     if (/ship|envio|frete/.test(nome)) { envio = (envio ?? 0) + ref; cobrancas++; }
     else if (/fee|tarifa|comis/.test(nome)) { tarifa = (tarifa ?? 0) + ref; cobrancas++; }
@@ -456,9 +459,13 @@ export function contaDa(ocId: number): any | null {
   // Pagamento cobre a tarifa inteira: linha "Cancelamento da tarifa de venda"; só parte dela: "Tarifas canceladas"
   const cobreTarifa = temMp || tarifaPag === (c.tarifa_centavos ?? 0);
   const tarifaCancelada = tarifaPag > tarifaFat ? (cobreTarifa ? tarifaPag : 0) : tarifaFat;
-  const envioCancelado = temMp ? Math.max(envioFat, c.estorno_envio_pag_centavos ?? 0) : envioFat;
+  // v1.22.3: a cobrança de envio no Mercado Pago inclui o frete pago pelo comprador, que volta para ele e não entra no
+  // reembolso do produto. Do estorno, só a parte do vendedor (o frete de ida) é crédito da MCS (ex.: MCS-20261121-MCNTCZ:
+  // estorno de 26,64, dos quais 8,65 eram da MCS e 17,99 do comprador).
+  const envioPagMcs = c.frete_ida_centavos != null ? Math.min(c.estorno_envio_pag_centavos ?? 0, c.frete_ida_centavos) : c.estorno_envio_pag_centavos ?? 0;
+  const envioCancelado = temMp ? Math.max(envioFat, envioPagMcs) : envioFat;
   const tarifasCanceladas = tarifaPag > tarifaFat && !cobreTarifa ? tarifaPag : 0;
-  const envioOrigem = temMp && (c.estorno_envio_pag_centavos ?? 0) > envioFat ? "pagamento" : "faturamento";
+  const envioOrigem = temMp && envioPagMcs > envioFat ? "pagamento" : "faturamento";
   const origemTarifas = tarifaPag > tarifaFat ? "pagamento" : "faturamento";
   const creditosFat = lanc.some((l) => l.categoria === "credito") ? -soma("credito") : 0; // crédito guardado negativo
   // Outros créditos (coberturas, bonificações): os do faturamento ou o "recuperado com o ML" digitado na devolução (o maior)

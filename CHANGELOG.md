@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.22.3 — 2026-12-01
+
+- **Resultado da venda nas devoluções: dois ajustes a partir do diagnóstico de 60 vendas no Mercado Pago.**
+  - Juros do parcelamento (pagos pelo comprador e repassados) e cupom não contam mais como "tarifa cancelada". Antes, quando o ML estornava os juros, o valor entrava como crédito da MCS (ex.: MCS-20261125-9TZT34, +20,31 a mais).
+  - Quando o comprador pagou parte do frete, a cobrança de envio no Mercado Pago inclui esse valor, que volta para o comprador. Agora só a parte da MCS (o frete de ida) entra como "envio cancelado" (ex.: MCS-20261121-MCNTCZ: 8,65 em vez de 26,64).
+- Depois do deploy, abrir de novo `/api/admin/ml/estornos` recalcula os valores guardados de todas as devoluções.
+
 ## v1.22.2 — 2026-12-01
 
 - **Aba Devoluções independente.** O funcionário das devoluções (perfil Atendimento) entra direto na aba Devoluções e não vê mais a aba Ocorrências, com as mensagens que não são para ele. Ali ele vê todas as devoluções "Para tratar", não só a própria fila.
