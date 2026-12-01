@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.23.5 — 2026-12-01
+
+- **Desfecho "Chat aberto com o Mercado Livre"** nos casos do ML, para quando foi preciso abrir chat com o ML. Fica junto de "Em análise", "Disputa ganha", "Disputa perdida" e "Finalizado (sem disputa)".
+
 ## v1.23.4 — 2026-12-01
 
 - **Bipe da etiqueta de devolução mais tolerante.** Se o envio bipado não traz a MCS como remetente nem como destinatária, a Central confere se o pedido do envio é da MCS e, se for, trata como pacote de volta. Antes ele era descartado em silêncio.
