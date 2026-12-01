@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.23.2 — 2026-12-01
+
+- **Bipe da etiqueta de devolução acha a venda.** O pacote que volta vem com uma etiqueta nova, de um envio de volta para a MCS, com outro número (ex.: bipe 48608227567; o envio de ida da venda 2000019473474248 era 48490674819). Agora a Central reconhece esse envio de volta, acha a venda e o envio de ida e abre o caso (ou o caso que já existe para a venda). O número bipado fica guardado na devolução, e o custo desse envio de volta é lido do ML.
+
 ## v1.23.1 — 2026-12-01
 
 - **Pacote que volta por compra cancelada com o envio a caminho também abre caso ao bipar.** O ML marca esse envio como "cancelado" e não como "não entregue", e a v1.23.0 não reconhecia isso (ex.: venda 2000019473474248, "o produto retornou porque a pessoa solicitou o cancelamento"). Agora vale todo envio cancelado que chegou a sair para entrega. Se foi cancelado antes de sair, o pacote não volta e nada é aberto.
