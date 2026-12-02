@@ -32,7 +32,8 @@
       "valor": 254,
       "estornado": 254
      }
-    ]
+    ],
+    "statusDetail": "bpp_refunded"
    }
   ],
   "faturamento": [
@@ -223,7 +224,8 @@
       "valor": 2705,
       "estornado": 0
      }
-    ]
+    ],
+    "statusDetail": "bpp_refunded"
    }
   ],
   "faturamento": [
@@ -460,7 +462,8 @@
       "valor": 438,
       "estornado": 438
      }
-    ]
+    ],
+    "statusDetail": "bpp_refunded"
    }
   ],
   "faturamento": [
@@ -697,7 +700,8 @@
       "valor": 1270,
       "estornado": 508
      }
-    ]
+    ],
+    "statusDetail": "partially_bpp_refunded"
    }
   ],
   "faturamento": [
@@ -941,7 +945,8 @@
       "valor": 454,
       "estornado": 454
      }
-    ]
+    ],
+    "statusDetail": "bpp_refunded"
    }
   ],
   "faturamento": [
@@ -1127,6 +1132,168 @@
     },
     "marketplace_info": {
      "marketplace": "MP"
+    }
+   }
+  ]
+ },
+ "2000019248630402": {
+  "carrinho": "2000015779280939",
+  "esperado": {
+   "preco": 135.99,
+   "tarifa": 16.32,
+   "envios": 58.35,
+   "cancelamentos": 38.9,
+   "total": 100.22
+  },
+  "pagamentos": [
+   {
+    "id": "186851943054",
+    "status": "refunded",
+    "statusDetail": "bpp_covered",
+    "valor": 13599,
+    "freteComprador": 0,
+    "reembolsado": 13599,
+    "liberado": true,
+    "liberacao": null,
+    "cobrancas": [
+     {
+      "nome": "mp_processing_fee",
+      "tipo": "fee",
+      "de": "collector",
+      "valor": 14,
+      "estornado": 0
+     },
+     {
+      "nome": "ml_sale_fee",
+      "tipo": "fee",
+      "de": "collector",
+      "valor": 1618,
+      "estornado": 0
+     },
+     {
+      "nome": "shp_fulfillment",
+      "tipo": "shipping",
+      "de": "collector",
+      "valor": 1945,
+      "estornado": 0
+     }
+    ]
+   }
+  ],
+  "faturamento": [
+   {
+    "charge_info": {
+     "detail_id": 74460676546,
+     "detail_type": "CHARGE",
+     "detail_sub_type": "CVVML",
+     "detail_amount": 16.18,
+     "transaction_detail": "Custo por vender no Mercado Livre",
+     "creation_date_time": "2026-10-30T11:37:25",
+     "debited_from_operation": "YES",
+     "charge_bonified_id": null
+    },
+    "sales_info": [
+     {
+      "order_id": 2000019248630402
+     }
+    ],
+    "shipping_info": {
+     "shipping_id": "48386470964"
+    },
+    "marketplace_info": {
+     "marketplace": "CORE"
+    }
+   },
+   {
+    "charge_info": {
+     "detail_id": 74460676562,
+     "detail_type": "CHARGE",
+     "detail_sub_type": "CVVPRC",
+     "detail_amount": 0.14,
+     "transaction_detail": "Custo por cobrar no Mercado Pago",
+     "creation_date_time": "2026-10-30T11:37:25",
+     "debited_from_operation": "YES",
+     "charge_bonified_id": null
+    },
+    "sales_info": [
+     {
+      "order_id": 2000019248630402
+     }
+    ],
+    "shipping_info": {
+     "shipping_id": "48386470964"
+    },
+    "marketplace_info": {
+     "marketplace": "CORE"
+    }
+   },
+   {
+    "charge_info": {
+     "detail_id": 74589500604,
+     "detail_type": "CHARGE",
+     "detail_sub_type": "CFFE",
+     "detail_amount": 19.45,
+     "transaction_detail": "Tarifa de envio extra ou intermunicipal",
+     "creation_date_time": "2026-11-01T02:57:23",
+     "debited_from_operation": "YES",
+     "charge_bonified_id": null
+    },
+    "sales_info": [
+     {
+      "order_id": 2000019248630402
+     }
+    ],
+    "shipping_info": {
+     "shipping_id": "48386470964"
+    },
+    "marketplace_info": {
+     "marketplace": "SHIPPING"
+    }
+   },
+   {
+    "charge_info": {
+     "detail_id": 74873546526,
+     "detail_type": "CHARGE",
+     "detail_sub_type": "CXDED",
+     "detail_amount": 38.9,
+     "transaction_detail": "Tarifa de devolução por envio externo ou intermunicipal",
+     "creation_date_time": "2026-11-05T02:48:58",
+     "debited_from_operation": "NO",
+     "charge_bonified_id": null
+    },
+    "sales_info": [
+     {
+      "order_id": 2000019248630402
+     }
+    ],
+    "shipping_info": {
+     "shipping_id": "48386470964"
+    },
+    "marketplace_info": {
+     "marketplace": "SHIPPING"
+    }
+   },
+   {
+    "charge_info": {
+     "detail_id": 75383112169,
+     "detail_type": "BONUS",
+     "detail_sub_type": "BXDED",
+     "detail_amount": 38.9,
+     "transaction_detail": "Cancelamento da tarifa de devolução por envio externo ou intermunicipal",
+     "creation_date_time": "2026-11-11T16:08:00",
+     "debited_from_operation": "INAPPLICABLE",
+     "charge_bonified_id": 74873546526
+    },
+    "sales_info": [
+     {
+      "order_id": 2000019248630402
+     }
+    ],
+    "shipping_info": {
+     "shipping_id": "48386470964"
+    },
+    "marketplace_info": {
+     "marketplace": "SHIPPING"
     }
    }
   ]
