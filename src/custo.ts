@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { db } from "./db.js";
-import { buscarPedido, custosDoPedido } from "./tiny.js";
+import { buscarPedidoMl, custosDoPedido } from "./tiny.js";
 
 /** Custo do produto na conta da venda pelo Tiny (v1.10.0).
  *  Valor digitado pela equipe (custo_origem = 'manual') sempre vale mais que o do Tiny. */
@@ -12,7 +12,9 @@ async function idPedidoTiny(ocId: number): Promise<string | null> {
   const o = db.prepare("SELECT pedido, tiny_json FROM ocorrencias WHERE id = ?").get(ocId) as { pedido: string; tiny_json: string | null } | undefined;
   if (!o) return null;
   try { const id = o.tiny_json ? String(JSON.parse(o.tiny_json)?.id ?? "") : ""; if (id) return id; } catch { /* busca de novo */ }
-  const t = await buscarPedido(o.pedido);
+  // v1.26.3: também pelo carrinho e pelo envio de ida guardados na conta da venda
+  const cv = db.prepare("SELECT carrinho, envio_ida_id FROM conta_venda WHERE ocorrencia_id = ?").get(ocId) as { carrinho: string | null; envio_ida_id: string | null } | undefined;
+  const t = await buscarPedidoMl(o.pedido, cv?.carrinho ?? null, cv?.envio_ida_id ?? null);
   if (t.status === "erro") throw new Error(t.detalhe);
   if (t.status !== "encontrado") return null;
   db.prepare("UPDATE ocorrencias SET tiny_status = 'encontrado', tiny_json = ? WHERE id = ?").run(JSON.stringify(t.pedido), ocId);

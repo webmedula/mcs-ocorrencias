@@ -6,7 +6,7 @@ export { MlErro, ml, mlConfigurado, vendedorMl };
 import { db } from "./db.js";
 import { esc, enviarTelegram, avisarEquipeEmail } from "./notify.js";
 import { gerarProtocolo } from "./protocol.js";
-import { buscarPedido } from "./tiny.js";
+import { buscarPedidoMl } from "./tiny.js";
 import { guardarFoto, type Produto } from "./produtos.js";
 import { sincronizarDevolucao, precisaVerDevolucao, refazerFretesDevolucao } from "./devolucoes.js";
 import { atualizarContaVenda, atualizarFaturamentoDaVenda, contaDa, contasPendentes, faturamentosPendentes, lancamentosDoPedido, registrarErroConta, statusFaturamento } from "./conta.js";
@@ -235,15 +235,9 @@ export async function pedidoDoEnvio(envioId: string): Promise<string | null> {
   return null;
 }
 
-/** Busca no Tiny pelo pedido e, se não achar, pelo carrinho (pack) do ML. */
-async function buscarNoTiny(pedido: string, pack: string | null) {
-  const t = await buscarPedido(pedido);
-  if (t.status === "nao_encontrado" && pack && pack !== pedido) {
-    const t2 = await buscarPedido(pack);
-    if (t2.status === "encontrado") return t2;
-  }
-  return t;
-}
+/** Busca no Tiny pelo pedido e, se não achar, pelo carrinho (pack) e pelo envio do ML (v1.26.3). */
+const buscarNoTiny = (pedido: string, pack: string | null, bruto?: any) =>
+  buscarPedidoMl(pedido, pack, bruto?.shipping?.id != null ? String(bruto.shipping.id) : null);
 
 async function dadosDoPedido(claim: any): Promise<{ pedido: string; pack: string | null; nome: string; titulo: string | null; produtos: ProdutoMl[]; bruto: any | null }> {
   let rid = claim.resource_id != null ? String(claim.resource_id) : String(claim.id);
@@ -297,7 +291,7 @@ async function corrigirPedidoDoEnvio(existente: any, claim: any, vendedor: strin
   const envio = String(claim.resource_id);
   const { pedido, pack, nome, produtos, bruto } = await dadosDoPedido(claim);
   if (pedido === envio) return; // o ML ainda não deu o pedido: tenta na próxima sincronização
-  const tiny = await buscarNoTiny(pedido, pack);
+  const tiny = await buscarNoTiny(pedido, pack, bruto);
   db.transaction(() => {
     db.prepare(
       `UPDATE ocorrencias SET pedido = ?, nome = CASE WHEN nome = 'Comprador do Mercado Livre' THEN ? ELSE nome END,
@@ -358,7 +352,7 @@ async function processarClaim(claim: any, vendedor: string): Promise<{ nova: boo
     const infoMotivo = await motivoDe(claim.reason_id ?? null);
     const motivo = infoMotivo.motivo_detalhe ?? infoMotivo.motivo ?? null;
     const { pedido, pack, nome, titulo, produtos, bruto } = await dadosDoPedido(claim);
-    const tiny = await buscarNoTiny(pedido, pack);
+    const tiny = await buscarNoTiny(pedido, pack, bruto);
     const msgs = await baixarMensagens(id);
     const primeira = msgs.find((m) => m.sender_role === "complainant")?.message;
     const descricao = [
@@ -1017,7 +1011,7 @@ async function abrirCasoEntregaFalhou(envio: any, pedido: string, vendedor: stri
     return existente.id;
   }
   const { pack, nome, titulo, produtos, bruto } = await dadosDoPedido({ resource: "order", resource_id: pedido });
-  const tiny = await buscarNoTiny(pedido, pack);
+  const tiny = await buscarNoTiny(pedido, pack, bruto);
   const descricao = [
     "Pacote devolvido pelo Mercado Envios: a entrega não foi feita e não há reclamação no Mercado Livre.",
     `Motivo: ${motivo}${envio.substatus ? ` [${envio.substatus}]` : ""}`,
