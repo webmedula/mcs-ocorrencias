@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.24.7 — 2026-12-02
+
+- **Campo do Ref. ID com largura certa.** O campo ao lado de "Ligar à venda" ficava espremido (o botão ocupava a linha toda).
+- **Ref. ID no campo do bipe.** Depois de uma etiqueta não achada, bipar ou digitar o Ref. ID (ou a venda) no campo do bipe acha o caso e já liga a etiqueta anterior a ele.
+- **Filtro da lista aceita o Ref. ID.** E Enter no filtro com um número liga a etiqueta direto pelo Ref. ID ou pela venda.
+
 ## v1.24.6 — 2026-12-02
 
 - **Ligar a etiqueta pelo Ref. ID.** A etiqueta de volta imprime "Ref. ID", que é o envio de ida da venda (ex.: etiqueta 48608227567, Ref. ID 48490674819). Quando o bipe não acha, o campo abaixo aceita esse Ref. ID (ou o número da venda) e liga a etiqueta ao caso certo, sem procurar na lista. A mensagem explica onde fica o Ref. ID.

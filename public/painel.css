@@ -218,8 +218,9 @@ body:not(.modo-equipe) .so-equipe { display: none !important; }
 .bp-erro { background: #fde8e8; color: #8a1c1c; padding: 10px 14px; border-radius: 10px; font-weight: 600; }
 .bp-opcoes { display: flex; flex-direction: column; gap: 6px; }
 .bp-opcoes button { text-align: left; }
-.bp-venda { display: flex; gap: 6px; }
-.bp-venda input { flex: 1; min-width: 0; }
+.bp-venda { display: flex; gap: 6px; align-items: stretch; }
+.bp-venda input { flex: 1 1 auto; min-width: 0; width: auto; }
+.bp-venda button { flex: 0 0 auto; width: auto; padding: 0 18px; text-align: center; }
 .bp-lista { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow-y: auto; }
 .bp-cand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 10px; font-weight: normal; }
 .bp-cand strong { font-size: 0.9em; }
