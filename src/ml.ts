@@ -704,10 +704,23 @@ export async function compararFontes(vendas: string[]): Promise<Record<string, u
     };
   };
   const out: Record<string, unknown> = {};
-  for (const venda of vendas.slice(0, 10)) {
+  // v1.25.1: o número da tela do ML pode ser o do carrinho (pack); aí abre cada pedido do carrinho
+  const alvos: { venda: string; carrinho: string | null }[] = [];
+  for (const venda of vendas.slice(0, 5)) {
+    const pedido: any = await tenta(`/orders/${enc(venda)}`);
+    if (pedido?.status === 404 && pedido?.erro) {
+      const pack: any = await tenta(`/packs/${enc(venda)}`);
+      const ids = (Array.isArray(pack?.orders) ? pack.orders : []).map((o: any) => String(o?.id ?? "")).filter(Boolean);
+      if (ids.length) { for (const id of ids.slice(0, 3)) alvos.push({ venda: id, carrinho: venda }); continue; }
+      out[venda] = { pedido, carrinho: pack };
+      continue;
+    }
+    alvos.push({ venda, carrinho: null });
+  }
+  for (const { venda, carrinho } of alvos.slice(0, 5)) {
     const pedido: any = await tenta(`/orders/${enc(venda)}`);
     const pags: any[] = Array.isArray(pedido?.payments) ? pedido.payments : [];
-    const oc = db.prepare("SELECT id, protocolo FROM ocorrencias WHERE pedido = ? AND anonimizada = 0 ORDER BY id DESC LIMIT 1").get(venda) as { id: number; protocolo: string } | undefined;
+    const oc = db.prepare("SELECT id, protocolo FROM ocorrencias WHERE pedido IN (?, ?) AND anonimizada = 0 ORDER BY id DESC LIMIT 1").get(venda, carrinho ?? venda) as { id: number; protocolo: string } | undefined;
     const conta = oc ? contaDa(oc.id) : null;
     const fontes: Record<string, unknown> = {};
     for (const pg of pags.slice(0, 3)) {
@@ -718,9 +731,9 @@ export async function compararFontes(vendas: string[]): Promise<Record<string, u
       fontes[`mp_movimentos_v1_${pg.id}`] = await tenta(`https://api.mercadopago.com/v1/account/movements/search?reference_id=${id}&limit=50`);
     }
     fontes.faturamento_por_venda = await tenta(`/billing/integration/group/ML/order/details?order_ids=${enc(venda)}`);
-    fontes.faturamento_por_venda_v2 = await tenta(`/billing/integration/group/ML/order/details?order_id=${enc(venda)}`);
     fontes.faturamento_guardado = lancamentosDoPedido(venda, [pedido?.shipping?.id ? String(pedido.shipping.id) : null]);
     out[venda] = {
+      carrinho,
       caso: oc?.protocolo ?? null,
       central: conta ? { preco: conta.preco, tarifa: conta.tarifa, envios: conta.envios, cancelamentos: conta.cancelamentos, total: conta.totalMl } : null,
       pedido: pedido?.erro ? pedido : { status: pedido?.status, tags: pedido?.tags, total: num(pedido?.total_amount), pagamentos: pags.map((p: any) => p.id),
