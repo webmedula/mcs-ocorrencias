@@ -1293,11 +1293,21 @@
         h("strong", {}, i.produto?.titulo || "Produto"),
         h("span", {}, `${i.nome} · venda ${i.pedido} · ${SITUACAO(i)}${dataCurta(i.voltou_em) ? " · " + dataCurta(i.voltou_em) : ""}`));
       b.addEventListener("click", () => vincular({ protocolo: i.protocolo }));
-      b.dataset.busca = `${i.nome} ${i.pedido} ${i.protocolo} ${i.produto?.titulo || ""}`.toLowerCase();
+      // v1.24.7: o filtro também acha pelo Ref. ID da etiqueta (envio de ida)
+      b.dataset.busca = `${i.nome} ${i.pedido} ${i.protocolo} ${i.envio_id || ""} ${i.envio_ida || ""} ${i.produto?.titulo || ""}`.toLowerCase();
       return b;
     });
     const filtro = h("input", { type: "search", placeholder: "Filtrar por comprador, produto ou venda" });
-    const vazio = h("p", { class: "aviso", hidden: true }, "Nenhuma com esse filtro.");
+    const vazio = h("p", { class: "aviso", hidden: true }, "Nenhuma com esse filtro. Se for o Ref. ID ou a venda, tecle Enter para ligar a etiqueta.");
+    // Enter no filtro com um número: liga direto pelo Ref. ID ou pela venda
+    filtro.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const visiveis = linhas.filter((b) => !b.hidden);
+      if (visiveis.length === 1) return visiveis[0].click();
+      const v = filtro.value.replace(/\D/g, "");
+      if (v.length >= 8) vincular({ pedido: v });
+    });
     filtro.addEventListener("input", () => {
       const t = filtro.value.trim().toLowerCase();
       let n = 0;
@@ -1306,7 +1316,7 @@
     });
     return h("div", { class: "bp-opcoes" },
       h("p", { class: "aviso" }, candidatos.length
-        ? `Mais fácil: digite abaixo o "Ref. ID" impresso na etiqueta (perto do endereço do remetente, no alto) ou o número da venda. Ou procure na lista das ${candidatos.length} devoluções sem etiqueta de volta:`
+        ? `Mais fácil: digite o "Ref. ID" impresso na etiqueta (no alto, perto do endereço do remetente) no campo do bipe ou aqui embaixo, ou o número da venda. Ou procure na lista das ${candidatos.length} devoluções sem etiqueta de volta:`
         : 'Digite o "Ref. ID" impresso na etiqueta (perto do endereço do remetente, no alto) ou o número da venda:'),
       h("div", { class: "bp-venda" }, venda, btVenda), saida,
       ...(candidatos.length ? [filtro, vazio, h("div", { class: "bp-lista" }, linhas)] : []));
@@ -1327,8 +1337,20 @@
       // v1.24.0: a etiqueta de volta nem sempre aparece no ML: a equipe aponta o caso ou digita a venda, e a etiqueta fica ligada
       const num = r.ok ? (r.json.codigos || []).find((c) => /^\d{8,}$/.test(c)) : null;
       if (num) msg.append(blocoVincular(num, r.json.candidatos || []));
+      estado.voltaPendente = num || null;
       campo.select();
       return;
+    }
+    // v1.24.7: bipou (ou digitou) o Ref. ID logo depois de uma etiqueta não achada: liga aquela etiqueta a este caso
+    const pendente = estado.voltaPendente;
+    estado.voltaPendente = null;
+    if (itens.length === 1 && pendente && !(r.json.codigos || []).includes(pendente)) {
+      const v = await api("POST", "/bipar/vincular", { codigo: pendente, protocolo: itens[0].protocolo });
+      if (v.ok) {
+        bipe(true); campo.value = "";
+        msg.replaceChildren(h("p", { class: "aviso" }, `Etiqueta ${pendente} ligada ao caso ${itens[0].protocolo} e marcada como recebida.`));
+        abrirBipado(itens[0].protocolo); return;
+      }
     }
     if (itens.length === 1) {
       bipe(true); campo.value = "";

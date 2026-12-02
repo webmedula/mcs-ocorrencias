@@ -634,7 +634,8 @@ function candidatosDoBipe() {
   // v1.24.5: as mais prováveis primeiro: entrega não realizada que o ML já deu como devolvida ao vendedor, depois as que
   // estão voltando, depois as já recebidas sem etiqueta; dentro de cada grupo, a volta mais recente primeiro.
   return (db.prepare(
-    `SELECT o.protocolo, o.nome, o.pedido, d.status AS devolucao, o.produto_json, d.origem, d.ml_subtype,
+    `SELECT o.protocolo, o.nome, o.pedido, d.status AS devolucao, o.produto_json, d.origem, d.ml_subtype, d.envio_id,
+            (SELECT envio_ida_id FROM conta_venda WHERE ocorrencia_id = o.id) AS envio_ida,
             COALESCE(d.aberta_em, o.criado_em) AS voltou_em
      FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id
      WHERE o.anonimizada = 0 AND d.codigo_volta IS NULL AND (d.status IN ('em_transito', 'nao_entregue', 'liberada')
