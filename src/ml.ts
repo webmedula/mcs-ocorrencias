@@ -6,7 +6,7 @@ export { MlErro, ml, mlConfigurado, vendedorMl };
 import { db } from "./db.js";
 import { esc, enviarTelegram, avisarEquipeEmail } from "./notify.js";
 import { gerarProtocolo } from "./protocol.js";
-import { buscarPedidoMl } from "./tiny.js";
+import { buscarPedidoMl, buscarPedidoMlDetalhado } from "./tiny.js";
 import { guardarFoto, type Produto } from "./produtos.js";
 import { sincronizarDevolucao, precisaVerDevolucao, refazerFretesDevolucao } from "./devolucoes.js";
 import { atualizarContaVenda, atualizarFaturamentoDaVenda, contaDa, contasPendentes, faturamentosPendentes, lancamentosDoPedido, registrarErroConta, statusFaturamento } from "./conta.js";
@@ -577,6 +577,23 @@ async function atualizarConta(ocId: number, pedido: string, vendedor: string): P
     // v1.10.6: guarda o erro para aparecer no painel (e não reconsultar em seguida)
     registrarErroConta(ocId, `Não consegui ler o pedido no Mercado Livre: ${String(e?.message ?? e).slice(0, 200)}`);
   }
+}
+
+/** v1.27.1: procura o pedido no Tiny de novo agora (venda, carrinho e "S" + envio). Sem o carrinho ou o envio guardados,
+ *  lê o pedido no ML. Achou: o caso passa a "encontrado". Devolve por quais números procurou. */
+export async function procurarNoTinyAgora(oc: { id: number; pedido: string }): Promise<{ status: string; tentativas: string[]; pedido?: any }> {
+  const cv = db.prepare("SELECT carrinho, envio_ida_id FROM conta_venda WHERE ocorrencia_id = ?").get(oc.id) as { carrinho: string | null; envio_ida_id: string | null } | undefined;
+  let carrinho = cv?.carrinho ?? null, envio = cv?.envio_ida_id ?? null;
+  if ((!carrinho || !envio) && conexao()) {
+    try {
+      const o: any = await ml(`/orders/${encodeURIComponent(oc.pedido)}`);
+      carrinho ??= o?.pack_id != null && String(o.pack_id) !== String(o?.id ?? "") ? String(o.pack_id) : null;
+      envio ??= o?.shipping?.id != null ? String(o.shipping.id) : null;
+    } catch (e: any) { console.error(`[tiny] pedido ${oc.pedido} no ML: ${e?.message}`); }
+  }
+  const { resultado: t, tentativas } = await buscarPedidoMlDetalhado(oc.pedido, carrinho, envio);
+  if (t.status === "encontrado") db.prepare("UPDATE ocorrencias SET tiny_status = 'encontrado', tiny_json = ?, atualizado_em = datetime('now') WHERE id = ?").run(JSON.stringify(t.pedido), oc.id);
+  return { status: t.status, tentativas, ...(t.status === "encontrado" ? { pedido: t.pedido } : t.status === "erro" ? { erro: t.detalhe } : {}) };
 }
 
 /** Botão "Atualizar do Mercado Livre" da conta da venda (v1.10.6). */

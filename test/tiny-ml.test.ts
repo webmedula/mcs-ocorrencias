@@ -15,7 +15,7 @@ vi.stubGlobal("fetch", async (entrada: any) => {
   return json({ status: "Erro", erros: [{ erro: "A consulta não retornou registros" }] });
 });
 
-const { buscarPedidoMl } = await import("../src/tiny.js");
+const { buscarPedidoMl, buscarPedidoMlDetalhado } = await import("../src/tiny.js");
 
 describe("pedido do Mercado Livre no Tiny", () => {
   it("acha pelo número da venda", async () => {
@@ -38,5 +38,11 @@ describe("pedido do Mercado Livre no Tiny", () => {
   it("sem nenhum dos três: não encontrado", async () => {
     existe = "outro";
     expect(await buscarPedidoMl("2000019720672390", null, "48604386730")).toEqual({ status: "nao_encontrado" });
+  });
+
+  it("diz por quais números procurou (v1.27.1)", async () => {
+    existe = "outro";
+    const r = await buscarPedidoMlDetalhado("2000019720672390", "2000016208493965", "48604386730");
+    expect(r).toEqual({ resultado: { status: "nao_encontrado" }, tentativas: ["2000019720672390", "2000016208493965", "S48604386730"] });
   });
 });

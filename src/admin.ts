@@ -18,7 +18,7 @@ import QRCode from "qrcode";
 import { registrar, checarFalhas, checarLoginNovo } from "./registro.js";
 import { anonimizar, excluir, exportarDados } from "./lgpd.js";
 import { fazerBackup, listarBackups, pastaBackups } from "./rotinas.js";
-import { MlErro, atualizarContaAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, ligarEtiquetasDeVolta, compararFontes, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
+import { MlErro, atualizarContaAgora, procurarNoTinyAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, ligarEtiquetasDeVolta, compararFontes, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
 import multer from "multer";
 import {
   MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, listarDevolucoes,
@@ -851,6 +851,15 @@ admin.post("/ocorrencias/:protocolo/conta/atualizar", soPessoas, semCustosParaEq
   } catch (e) {
     return erroMl(res, e);
   }
+});
+
+// v1.27.1: procura o pedido no Tiny de novo agora (botão na faixa "Pedido não encontrado no Tiny")
+admin.post("/ocorrencias/:protocolo/tiny/buscar", soPessoas, async (req, res) => {
+  const o = oc(req.params.protocolo);
+  if (!o) return res.status(404).json({ erro: "Ocorrência não encontrada." });
+  if (!o.pedido) return res.status(400).json({ erro: "Esta ocorrência não tem número de pedido." });
+  try { res.json(await procurarNoTinyAgora(o)); }
+  catch (e) { return erroMl(res, e); }
 });
 
 // Custo do produto pelo Tiny (v1.10.0): busca de novo agora (botão na conta da venda)
