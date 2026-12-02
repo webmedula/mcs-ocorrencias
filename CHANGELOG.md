@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.28.0 — 2026-12-02
+
+- **Cartões do topo por desfecho.** Os cartões de contagem do painel (antes Nova, Em análise, Aguardando cliente e Resolvida) passam a ser um por desfecho: Sem desfecho e os do Mercado Livre (Em análise, Abrir chat com o Mercado Livre, Disputa ganha, Disputa perdida, Finalizado sem disputa) sempre, e os outros desfechos quando têm casos. Clicar filtra a lista; clicar de novo tira o filtro. O cartão "Aguardando retorno do ML" continua. O filtro de status segue no seletor da lista.
+- **"Chat aberto com o Mercado Livre" vira "Abrir chat com o Mercado Livre".** Assim o cartão mostra quantos casos ainda estão pendentes de abrir o chat.
+
 ## v1.27.2 — 2026-12-02
 
 - **"Procurar de novo no Tiny" já traz os itens do pedido.** Ao achar o pedido, a Central lê na hora os itens e o custo no Tiny (antes só a rotina diária do custo fazia isso, e o caso ficava sem a lista "No Tiny", como MCS-20261126-RP67Y6).

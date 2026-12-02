@@ -157,11 +157,15 @@ function filtroLista(query: express.Request["query"], ator: Ator) {
   const status = String(query.status ?? "");
   const origem = String(query.origem ?? "");
   const pendencia = String(query.pendencia ?? "");
+  const desfecho = String(query.desfecho ?? "");
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (canal in CANAIS) { where.push("canal = ?"); args.push(canal); }
   if (status in STATUS) { where.push("status = ?"); args.push(status); }
   if (origem === "ml" || origem === "formulario") { where.push("origem = ?"); args.push(origem); }
+  // v1.28.0: cartões do topo por desfecho ("nenhum" = ainda sem desfecho)
+  if (desfecho === "nenhum") where.push("desfecho IS NULL");
+  else if (Object.hasOwn(DESFECHOS, desfecho)) { where.push("desfecho = ?"); args.push(desfecho); }
   // Pendência com o Mercado Livre (v1.9.0): "aguardando", "creditou", "negou" ou "alguma" (qualquer uma registrada)
   if (pendencia in PENDENCIAS_ML && pendencia !== "nenhuma") { where.push("id IN (SELECT ocorrencia_id FROM conta_venda WHERE pendencia_ml = ?)"); args.push(pendencia); }
   else if (pendencia === "alguma") where.push("id IN (SELECT ocorrencia_id FROM conta_venda WHERE pendencia_ml != 'nenhuma')");
@@ -236,6 +240,10 @@ admin.get("/ocorrencias", (req, res) => {
   const naVista = ehEquipe(req.ator!) ? daFila : `WHERE ${PARA_TRATAR}`;
   for (const r of db.prepare(`SELECT status, COUNT(*) AS n FROM ocorrencias ${naVista} GROUP BY status`).all(...argsFila) as { status: string; n: number }[])
     contagem[r.status] = r.n;
+  // v1.28.0: os cartões do topo contam por desfecho, na mesma vista
+  const porDesfecho: Record<string, number> = { nenhum: 0 };
+  for (const r of db.prepare(`SELECT COALESCE(desfecho, 'nenhum') AS d, COUNT(*) AS n FROM ocorrencias ${naVista} GROUP BY d`).all(...argsFila) as { d: string; n: number }[])
+    porDesfecho[r.d] = r.n;
   const acompanhando = ehEquipe(req.ator!) ? 0
     : (db.prepare(`SELECT COUNT(*) n FROM ocorrencias WHERE status != 'resolvida' AND NOT ${PARA_TRATAR}`).get() as { n: number }).n;
   const paraTratar = ehEquipe(req.ator!) ? 0
@@ -243,7 +251,7 @@ admin.get("/ocorrencias", (req, res) => {
     // Quem pode ser responsável (pessoas ativas), para os filtros e o seletor do detalhe
   const equipe = db.prepare("SELECT id, nome FROM usuarios WHERE ativo = 1 ORDER BY nome").all();
   const pendencias = (db.prepare("SELECT COUNT(*) n FROM conta_venda WHERE pendencia_ml = 'aguardando'").get() as { n: number }).n;
-  res.json({ itens, total, pagina, porPagina, contagem, acompanhando, paraTratar, pendencias, canais: CANAIS, tipos: TIPOS, status: STATUS, desfechos: DESFECHOS, pendenciasMl: PENDENCIAS_ML, equipe });
+  res.json({ itens, total, pagina, porPagina, contagem, porDesfecho, acompanhando, paraTratar, pendencias, canais: CANAIS, tipos: TIPOS, status: STATUS, desfechos: DESFECHOS, pendenciasMl: PENDENCIAS_ML, equipe });
 });
 
 // Exportação da lista em CSV, com os mesmos filtros (v1.6.0). Tem dados pessoais: só pessoas, e fica no registro.

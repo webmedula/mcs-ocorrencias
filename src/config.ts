@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.27.2",
+  version: "1.28.0",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -119,7 +119,7 @@ export const DESFECHOS = {
   em_analise: "Em análise",
   disputa_ganha: "Disputa ganha",
   disputa_perdida: "Disputa perdida",
-  chat_ml: "Chat aberto com o Mercado Livre", // v1.23.5
+  chat_ml: "Abrir chat com o Mercado Livre", // v1.23.5; v1.28.0: pendência de abrir o chat
   finalizado_sem_disputa: "Finalizado (sem disputa)",
 } as const;
 
