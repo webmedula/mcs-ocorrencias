@@ -432,8 +432,8 @@ export function contaDa(ocId: number): any | null {
   const lanc = lancamentosDoPedido(c.pedido, [c.envio_ida_id, envioVolta]);
   const soma = (cat: Categoria) => lanc.filter((l) => l.categoria === cat).reduce((t, l) => t + l.valor_centavos, 0);
   // Custos lançados na devolução (v1.10.2): entram aqui, para a conta ter tudo num lugar só
-  const dev = db.prepare("SELECT status, conferencia, frete_centavos, frete_origem, frete_ml_centavos, perda_centavos, outros_centavos, recuperado_centavos FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as
-    { status: string; conferencia: string | null; frete_centavos: number | null; frete_origem: string | null; frete_ml_centavos: number | null; perda_centavos: number | null; outros_centavos: number | null; recuperado_centavos: number | null } | undefined;
+  const dev = db.prepare("SELECT status, origem, conferencia, frete_centavos, frete_origem, frete_ml_centavos, perda_centavos, outros_centavos, recuperado_centavos FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as
+    { status: string; origem: string | null; conferencia: string | null; frete_centavos: number | null; frete_origem: string | null; frete_ml_centavos: number | null; perda_centavos: number | null; outros_centavos: number | null; recuperado_centavos: number | null } | undefined;
   const etiquetaConfirmada = lanc.some((l) => l.categoria === "etiqueta_devolucao") ? soma("etiqueta_devolucao") : null;
   const freteDevolucao = dev && dev.status !== "cancelada" ? dev.frete_centavos ?? null : null;
   const etiqueta = etiquetaConfirmada ?? freteDevolucao ?? c.etiqueta_prevista_centavos ?? null;
@@ -473,7 +473,10 @@ export function contaDa(ocId: number): any | null {
   // v1.24.8: venda cancelada (pedido "cancelled") com reembolso total: o ML desfaz a venda inteira e cancela também o frete
   // de ida, mesmo quando ele não saiu do pagamento e o estorno ainda não aparece no faturamento (ex.: venda
   // 2000019473474248, cancelada pelo ML: total 0,00 no ML; a Central dava -6,85).
-  const vendaCancelada = c.pedido_status === "cancelled" && reembolsoTotal;
+  // v1.24.9: só quando o pacote não chegou ao comprador (entrega não realizada). Venda entregue e devolvida por reclamação
+  // também fica "cancelled", mas aí o ML cobra os dois fretes (ex.: venda 2000015841452749: envios -81,15 = ida 27,05 +
+  // volta 54,10, sem cancelamento de envio; a v1.24.8 dava -54,10).
+  const vendaCancelada = c.pedido_status === "cancelled" && reembolsoTotal && dev?.origem === "entrega";
   const envioPelaVenda = vendaCancelada ? c.frete_ida_centavos ?? 0 : 0;
   const envioCancelado = Math.max(temMp ? Math.max(envioFat, envioPagMcs) : envioFat, envioPelaVenda);
   const tarifasCanceladas = tarifaPag > tarifaFat && !cobreTarifa ? tarifaPag : 0;

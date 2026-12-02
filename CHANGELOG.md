@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.24.9 — 2026-12-02
+
+- **Correção da v1.24.8.** O cancelamento do frete de ida em venda cancelada só vale quando o pacote não chegou ao comprador (entrega não realizada). Venda entregue e devolvida por reclamação também fica "cancelada" no ML, mas lá ele cobra os dois fretes. Ex.: venda 2000015841452749 volta a dar -81,15 (ida 27,05 + etiqueta de volta 54,10), igual ao ML; a v1.24.8 dava -54,10.
+
 ## v1.24.8 — 2026-12-02
 
 - **Venda cancelada zera a conta, como no ML.** Quando o pedido é cancelado e o comprador recebe o reembolso total, o ML desfaz a venda inteira e cancela também o frete de ida, mesmo quando ele não saiu do pagamento e o estorno ainda não aparece no faturamento. A Central agora conta esse cancelamento do frete (linha "Cancelamento da tarifa de envio", com a nota "venda cancelada"). Ex.: venda 2000019473474248 passa de -6,85 para 0,00. Vale para os casos antigos (a conta é calculada na hora).
