@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.26.1 — 2026-12-02
+
+- **Busca pelo número do carrinho.** Quando a compra é de carrinho, a tela do ML mostra o número do carrinho (ex.: #2000016167264129) e não o da venda (2000019675193686). A Central passa a guardar o número do carrinho na conta da venda e acha o caso por ele na busca de ocorrências, na de devoluções, no bipe, no "Ligar à venda" e no filtro da lista de etiquetas. Os casos antigos ganham o número do carrinho na próxima releitura da conta (automática, ou pelo botão "Atualizar do Mercado Livre").
+
 ## v1.26.0 — 2026-12-02
 
 - **Conta da venda montada só com os dados do Mercado Livre.** No lugar das regras que deduziam o que o ML devolve (e erravam em casos como 2000019473474248, 2000019521434538 e 2000015841452749), a conta usa:

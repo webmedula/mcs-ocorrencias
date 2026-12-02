@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { db } from "../src/db.js";
-import { contaDa, contaPeloMl, gravarLancamentos, lerLancamento, resumoPagamentoMp, type LinhaFat, type PagamentoMp } from "../src/conta.js";
+import { contaDa, contaPeloMl, gravarLancamentos, lerLancamento, resumirPedido, resumoPagamentoMp, type LinhaFat, type PagamentoMp } from "../src/conta.js";
 
 // Dados reais do ML (2026-12-02, /api/admin/ml/fontes): pagamento no Mercado Pago e faturamento por venda.
 // "esperado" é o total da tela Recebimento do ML (conferido pelo João Paulo nas vendas reclamadas).
@@ -45,6 +45,11 @@ describe("conta pelo ML: pagamento no Mercado Pago + faturamento por venda (v1.2
     const f = FIX["2000019521434538"];
     const semLigacao = linhas(f.faturamento).map((l) => ({ ...l, anula_id: null }));
     expect(contaPeloMl(f.pagamentos, semLigacao)).toMatchObject({ total: 0, outrosCreditos: 0 });
+  });
+
+  it("guarda o número do carrinho do pedido (v1.26.1)", () => {
+    expect(resumirPedido({ id: 2000019675193686, pack_id: 2000016167264129 }).carrinho).toBe("2000016167264129");
+    expect(resumirPedido({ id: 2000019675193686, pack_id: null }).carrinho).toBeNull();
   });
 
   it("lê o pagamento do Mercado Pago em centavos", () => {

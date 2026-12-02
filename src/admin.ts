@@ -178,7 +178,7 @@ function filtroLista(query: express.Request["query"], ator: Ator) {
     // (envio da devolução, envio de ida, devolução e reclamação)
     where.push(`(protocolo LIKE ? ESCAPE '\\' OR pedido LIKE ? ESCAPE '\\' OR nome LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\'
       OR ml_claim_id = ? OR id IN (${BUSCA_CODIGOS_ML}))`);
-    args.push(like, like, like, like, q, like, q, q, q);
+    args.push(like, like, like, like, q, like, q, q, q, q);
   } else if (ehEquipe(ator)) {
     // v1.11.0: o perfil Atendimento vê a própria fila; as outras ocorrências só aparecem pela busca
     where.push("responsavel_id = ?"); args.push((ator as { id: number }).id);
@@ -191,7 +191,7 @@ export const PARA_TRATAR = paraTratarSql();
 /** Perfil Atendimento (equipe): tela enxuta, com a própria fila e a busca. */
 /** Ocorrências cujo pacote de devolução tem esse código: rastreio (LIKE), envio da devolução, devolução ou envio de ida (exatos). */
 export const BUSCA_CODIGOS_ML = `SELECT ocorrencia_id FROM devolucoes WHERE rastreio LIKE ? ESCAPE '\\' OR envio_id = ? OR return_id = ?
-  UNION SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id = ?`;
+  UNION SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id = ? OR carrinho = ?`;
 export const ehEquipe = (ator: Ator) => ator.tipo === "usuario" && ator.papel === "atendimento";
 
 // v1.17.0: o perfil Atendimento (funcionário das devoluções) não vê nem mexe em custos e valores da MCS
@@ -591,10 +591,10 @@ admin.get("/bipar", async (req, res) => {
        WHERE o.anonimizada = 0 AND (
          UPPER(o.protocolo) IN (${marcas}) OR o.pedido IN (${marcas}) OR o.ml_claim_id IN (${marcas})
          OR d.envio_id IN (${marcas}) OR d.return_id IN (${marcas}) OR UPPER(d.rastreio) IN (${marcas}) OR d.codigo_volta IN (${marcas})
-         OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id IN (${marcas})) OR o.id = ?)
+         OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id IN (${marcas}) OR carrinho IN (${marcas})) OR o.id = ?)
        ORDER BY (d.id IS NULL), o.criado_em DESC LIMIT 10`,
     )
-    .all(...Array(8).fill(codigos).flat(), extra) as any[];
+    .all(...Array(9).fill(codigos).flat(), extra) as any[];
   let achados = buscar();
   let aviso: string | null = null;
   let novo = false;
@@ -635,7 +635,7 @@ function candidatosDoBipe() {
   // estão voltando, depois as já recebidas sem etiqueta; dentro de cada grupo, a volta mais recente primeiro.
   return (db.prepare(
     `SELECT o.protocolo, o.nome, o.pedido, d.status AS devolucao, o.produto_json, d.origem, d.ml_subtype, d.envio_id,
-            (SELECT envio_ida_id FROM conta_venda WHERE ocorrencia_id = o.id) AS envio_ida,
+            (SELECT envio_ida_id FROM conta_venda WHERE ocorrencia_id = o.id) AS envio_ida, (SELECT carrinho FROM conta_venda WHERE ocorrencia_id = o.id) AS carrinho,
             COALESCE(d.aberta_em, o.criado_em) AS voltou_em
      FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id
      WHERE o.anonimizada = 0 AND d.codigo_volta IS NULL AND (d.status IN ('em_transito', 'nao_entregue', 'liberada')
@@ -666,9 +666,9 @@ admin.post("/bipar/vincular", async (req, res) => {
      FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id
      WHERE o.anonimizada = 0 AND (${protocolo ? "UPPER(o.protocolo) = ?"
        // v1.24.6: também pelo Ref. ID impresso na etiqueta de volta (é o envio de ida da venda)
-       : "o.pedido = ? OR d.envio_id = ? OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id = ?)"})
+       : "o.pedido = ? OR d.envio_id = ? OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id = ? OR carrinho = ?)"})
      ORDER BY o.criado_em DESC LIMIT 1`,
-  ).get(...(protocolo ? [protocolo] : [pedido, pedido, pedido])) as any;
+  ).get(...(protocolo ? [protocolo] : [pedido, pedido, pedido, pedido])) as any;
   let r = achar();
   let aviso: string | null = null;
   if (!r && pedido) {
