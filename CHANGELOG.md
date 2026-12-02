@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.25.1 — 2026-12-02
+
+- **Comparação das fontes aceita número de carrinho.** Quando o número da tela do ML é o do carrinho (pack), `/api/admin/ml/fontes` abre cada pedido do carrinho em vez de responder "pedido não existe". Faz só uma consulta de faturamento por venda (o ML limita a 5 por minuto) e aceita até 5 vendas por vez.
+
 ## v1.25.0 — 2026-12-02
 
 - **Comparação das fontes de dinheiro do ML** (passo 1 para a conta oficial). `/api/admin/ml/fontes?vendas=2000...,2000...` (só gerente) baixa um arquivo com, para cada venda: o que a Central calcula hoje, o pagamento no Mercado Pago (cobranças, estornos, líquido, liberação), os reembolsos, as movimentações da conta, o faturamento por venda e o que já foi guardado do faturamento. Serve para descobrir qual fonte bate com a tela "Recebimento" do ML.
