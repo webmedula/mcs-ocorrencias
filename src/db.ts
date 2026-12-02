@@ -333,6 +333,9 @@ db.exec("CREATE INDEX IF NOT EXISTS idx_fat_envio ON ml_faturamento(envio_id)");
 if (!colunasConta.includes("pagamento_mp_json")) db.exec("ALTER TABLE conta_venda ADD COLUMN pagamento_mp_json TEXT");
 if (!colunasConta.includes("fat_venda_em")) db.exec("ALTER TABLE conta_venda ADD COLUMN fat_venda_em TEXT");
 if (!colunasFat.includes("anula_id")) db.exec("ALTER TABLE ml_faturamento ADD COLUMN anula_id TEXT");
+// v1.26.1: número do carrinho (pack) que a tela do ML mostra no lugar do número da venda
+if (!colunasConta.includes("carrinho")) db.exec("ALTER TABLE conta_venda ADD COLUMN carrinho TEXT");
+db.exec("CREATE INDEX IF NOT EXISTS idx_conta_carrinho ON conta_venda(carrinho)");
 
 // v1.16.0: quando o cliente foi avisado por e-mail de que a ocorrência foi resolvida
 const colunasOc116 = (db.prepare("PRAGMA table_info(ocorrencias)").all() as { name: string }[]).map((c) => c.name);

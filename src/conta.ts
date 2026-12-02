@@ -32,6 +32,7 @@ export interface ResumoPedido {
   liberacaoEm: string | null;
   envioIdaId: string | null;
   pagamentoIds: string[];
+  carrinho: string | null;      // v1.26.1: pack_id (a tela do ML mostra este número quando a compra é de carrinho)
   pedidoStatus: string | null;  // "cancelled" quando o ML cancela a venda (aí a tarifa de venda é cancelada também)
   canceladoEm: string | null;
 }
@@ -62,6 +63,7 @@ export function resumirPedido(pedido: any): ResumoPedido {
     liberacaoEm: sqlData(principal?.money_release_date),
     envioIdaId: pedido?.shipping?.id != null ? String(pedido.shipping.id) : null,
     pagamentoIds: pags.map((p) => (p?.id != null ? String(p.id) : null)).filter(Boolean) as string[],
+    carrinho: pedido?.pack_id != null && String(pedido.pack_id) !== String(pedido?.id ?? "") ? String(pedido.pack_id) : null,
     pedidoStatus: typeof pedido?.status === "string" ? pedido.status : null,
     canceladoEm: sqlData(pedido?.cancel_detail?.date),
   };
@@ -496,8 +498,8 @@ export async function atualizarContaVenda(ocId: number, pedidoMl: any, vendedor:
     const reputacaoOrigem = atual?.reputacao_origem === "manual" ? "manual" : med.reputacaoAfetada == null ? atual?.reputacao_origem ?? null : "mediador";
     db.prepare(
       `INSERT INTO conta_venda (ocorrencia_id, preco_centavos, tarifa_centavos, frete_ida_centavos, etiqueta_prevista_centavos, reembolso_centavos, liquido_centavos,
-         pagamento_status, liberado, liberacao_em, reputacao_afetada, reputacao_origem, pedido_status, cancelado_em, estorno_tarifa_pag_centavos, estorno_envio_pag_centavos, envio_ida_id, pagamento_mp_json, ml_atualizado_em)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
+         pagamento_status, liberado, liberacao_em, reputacao_afetada, reputacao_origem, pedido_status, cancelado_em, estorno_tarifa_pag_centavos, estorno_envio_pag_centavos, envio_ida_id, pagamento_mp_json, carrinho, ml_atualizado_em)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
        ON CONFLICT(ocorrencia_id) DO UPDATE SET preco_centavos = excluded.preco_centavos, tarifa_centavos = excluded.tarifa_centavos,
          frete_ida_centavos = COALESCE(excluded.frete_ida_centavos, conta_venda.frete_ida_centavos),
          etiqueta_prevista_centavos = COALESCE(excluded.etiqueta_prevista_centavos, conta_venda.etiqueta_prevista_centavos),
@@ -511,9 +513,10 @@ export async function atualizarContaVenda(ocId: number, pedidoMl: any, vendedor:
          estorno_envio_pag_centavos = COALESCE(excluded.estorno_envio_pag_centavos, conta_venda.estorno_envio_pag_centavos),
          envio_ida_id = COALESCE(excluded.envio_ida_id, conta_venda.envio_ida_id),
          pagamento_mp_json = COALESCE(excluded.pagamento_mp_json, conta_venda.pagamento_mp_json),
+         carrinho = COALESCE(excluded.carrinho, conta_venda.carrinho),
          ml_atualizado_em = datetime('now')`,
     ).run(ocId, r.preco, r.tarifa, freteIda, med.etiquetaPrevista, r.reembolso, r.liquido, r.pagamentoStatus,
-      r.liberado == null ? null : r.liberado ? 1 : 0, r.liberacaoEm, reputacao, reputacaoOrigem, r.pedidoStatus, r.canceladoEm, est.tarifa, est.envio, r.envioIdaId, mpJson);
+      r.liberado == null ? null : r.liberado ? 1 : 0, r.liberacaoEm, reputacao, reputacaoOrigem, r.pedidoStatus, r.canceladoEm, est.tarifa, est.envio, r.envioIdaId, mpJson, r.carrinho);
     db.prepare("UPDATE conta_venda SET ml_erro = NULL WHERE ocorrencia_id = ?").run(ocId);
   } catch (e: any) {
     console.error(`[conta] ocorrência ${ocId}: ${e?.message}`);

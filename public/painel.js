@@ -1299,7 +1299,7 @@
         h("span", {}, `${i.nome} · venda ${i.pedido} · ${SITUACAO(i)}${dataCurta(i.voltou_em) ? " · " + dataCurta(i.voltou_em) : ""}`));
       b.addEventListener("click", () => vincular({ protocolo: i.protocolo }));
       // v1.24.7: o filtro também acha pelo Ref. ID da etiqueta (envio de ida)
-      b.dataset.busca = `${i.nome} ${i.pedido} ${i.protocolo} ${i.envio_id || ""} ${i.envio_ida || ""} ${i.produto?.titulo || ""}`.toLowerCase();
+      b.dataset.busca = `${i.nome} ${i.pedido} ${i.protocolo} ${i.envio_id || ""} ${i.envio_ida || ""} ${i.carrinho || ""} ${i.produto?.titulo || ""}`.toLowerCase();
       return b;
     });
     const filtro = h("input", { type: "search", placeholder: "Filtrar por comprador, produto ou venda" });

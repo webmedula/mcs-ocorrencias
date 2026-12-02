@@ -34,6 +34,16 @@ describe("bipar pacote", () => {
     }
   });
 
+  it("acha pelo número do carrinho que a tela do ML mostra no lugar do número da venda (v1.26.1)", async () => {
+    const id = (db.prepare("SELECT id FROM ocorrencias WHERE protocolo = ?").get(caso) as { id: number }).id;
+    db.prepare("INSERT INTO conta_venda (ocorrencia_id, carrinho) VALUES (?, '2000016167264129') ON CONFLICT(ocorrencia_id) DO UPDATE SET carrinho = excluded.carrinho").run(id);
+    expect((await bipar("2000016167264129")).itens.map((i: any) => i.protocolo)).toEqual([caso]);
+    const lista = await (await s.painel("GET", "/ocorrencias?q=2000016167264129")).json();
+    expect(lista.itens.map((i: any) => i.protocolo)).toContain(caso);
+    const devs = await (await s.painel("GET", "/devolucoes?q=2000016167264129")).json();
+    expect(devs.itens.map((i: any) => i.protocolo)).toContain(caso);
+  });
+
   it("não acha por trecho nem código desconhecido", async () => {
     expect((await bipar("4418765")).itens).toEqual([]);
     expect((await bipar("99999999999")).itens).toEqual([]);
