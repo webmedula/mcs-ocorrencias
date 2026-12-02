@@ -64,6 +64,12 @@ describe("bipar pacote", () => {
     const v2 = await (await s.painel("POST", "/bipar/vincular", { codigo: "48608227567", pedido: "2000019473474248" })).json();
     expect(v2.itens[0].protocolo).toBe(p2);
     expect((await bipar("48608227567")).itens.map((i: any) => i.protocolo)).toEqual([p2]);
+    // v1.24.6: pelo Ref. ID da etiqueta (envio de ida)
+    const p3 = await novaOcorrencia(s.url, { pedido: "2000019473470000" });
+    const id3 = (db.prepare("SELECT id FROM ocorrencias WHERE protocolo = ?").get(p3) as { id: number }).id;
+    db.prepare("INSERT INTO devolucoes (ocorrencia_id, origem, status, ml_status, envio_id) VALUES (?, 'entrega', 'recebida', 'entrega_nao_realizada', '48490670000')").run(id3);
+    const v3 = await (await s.painel("POST", "/bipar/vincular", { codigo: "48608220000", pedido: "48490670000" })).json();
+    expect(v3.itens[0].protocolo).toBe(p3);
     // pela venda também
     expect((await s.painel("POST", "/bipar/vincular", { codigo: "48605953439", pedido: "2000019999000001" })).status).toBe(200);
     expect((await s.painel("POST", "/bipar/vincular", { codigo: "48605953439" })).status).toBe(400);
