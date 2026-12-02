@@ -267,3 +267,9 @@ fieldset.unidades .unidade small { color: var(--suave); font-weight: 400; }
 .vistas .vista.sel { background: var(--laranja); border-color: var(--laranja); color: #fff; }
 .vistas .vista.sel b { background: rgba(255,255,255,.25); color: #fff; }
 .faixa.acompanhando { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+/* v1.27.0: um botão só no fim da aba Conferência (conferência, custos e desfecho) */
+.salvar-rodape { display: flex; align-items: center; justify-content: flex-end; gap: 12px;
+  padding: 10px 0; margin-top: 8px; background: var(--card); border-top: 1px solid var(--borda); }
+.salvar-rodape .msg-ok { margin: 0; }
+.salvar-rodape button { width: auto; min-width: 140px; }
