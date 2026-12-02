@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.27.1 — 2026-12-02
+
+- **"Procurar de novo no Tiny".** A faixa "Pedido não encontrado no Tiny" dos casos do ML ganha um botão que procura o pedido agora pela venda, pelo carrinho e por "S" + envio (lendo o pedido no ML quando o carrinho ou o envio ainda não estão guardados). Achou: o caso passa a "encontrado". Não achou: mostra por quais números procurou, para conferir com o Tiny. Antes a faixa só mudava se o custo fosse buscado e achado.
+
 ## v1.27.0 — 2026-12-02
 
 - **Aba Conferência com um botão só.** Conferência do produto, custos desta venda e o desfecho do caso ficam na mesma aba e são salvos juntos pelo botão "Salvar", no fim. Só o que mudou é enviado (um custo intocado não vira "digitado"). Nos casos com devolução, o desfecho saiu da aba Detalhes e foi para a Conferência.

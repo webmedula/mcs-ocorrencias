@@ -268,11 +268,29 @@
     return b;
   }
 
+  // v1.27.1: "Pedido não encontrado no Tiny" com botão para procurar de novo (venda, carrinho e "S" + envio)
+  function faixaTinyNaoAchado(o) {
+    const msg = h("span", { class: "oculto", role: "status" });
+    const bt = h("button", { type: "button", class: "sec mini" }, "Procurar de novo no Tiny");
+    bt.addEventListener("click", async () => {
+      bt.disabled = true; bt.textContent = "Procurando…";
+      const r = await api("POST", `/ocorrencias/${encodeURIComponent(o.protocolo)}/tiny/buscar`);
+      bt.disabled = false; bt.textContent = "Procurar de novo no Tiny";
+      if (r.ok && r.json.status === "encontrado") { await selecionar(o.protocolo, false); return; }
+      msg.textContent = r.ok
+        ? r.json.status === "erro" ? ` Falha ao consultar o Tiny: ${r.json.erro || ""}` : ` Procurei por ${r.json.tentativas.join(", ")} e não achei. Me diga qual número aparece neste pedido no Tiny.`
+        : " " + (r.json.erro || "Não foi possível consultar o Tiny.");
+      mostrar(msg, true);
+    });
+    return h("div", { class: "faixa aviso-f" }, o.origem === "ml" ? "Pedido não encontrado no Tiny. " : "Pedido não encontrado no Tiny. Confira o número com o cliente. ",
+      o.origem === "ml" ? bt : null, msg);
+  }
+
   function renderDetalhe(box, o) {
     const m = estado.meta;
     const tiny = o.tiny_status === "encontrado" && o.tiny
       ? h("div", { class: "faixa ok" }, h("span", {}, h("strong", {}, `Pedido #${o.tiny.numero} no Tiny. `), `${o.tiny.situacao} · R$ ${o.tiny.valor} · ${o.tiny.cliente}`))
-      : o.tiny_status === "nao_encontrado" ? h("div", { class: "faixa aviso-f" }, "Pedido não encontrado no Tiny. Confira o número com o cliente.")
+      : o.tiny_status === "nao_encontrado" ? faixaTinyNaoAchado(o)
       : o.tiny_status === "erro" ? h("div", { class: "faixa aviso-f" }, "Falha ao consultar o Tiny no momento do registro.")
       : h("div", { class: "faixa neutro" }, "Integração com o Tiny desligada.");
 
