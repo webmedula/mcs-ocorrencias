@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.26.0 — 2026-12-02
+
+- **Conta da venda montada só com os dados do Mercado Livre.** No lugar das regras que deduziam o que o ML devolve (e erravam em casos como 2000019473474248, 2000019521434538 e 2000015841452749), a conta usa:
+  - o pagamento no Mercado Pago: cada cobrança (tarifa de venda, taxa do Mercado Pago, frete) com o valor cobrado e quanto foi estornado, lido sempre que a conta é atualizada;
+  - o faturamento por venda: o que o ML cobra ou cancela à parte (frete extra, tarifa de devolução). Uma cobrança que já está no pagamento não conta de novo, e o cancelamento dela também não. É lido aos poucos (4 vendas por rodada; o ML permite 5 consultas por minuto) e também pelo botão "Atualizar do Mercado Livre".
+  - Conferido com as 5 vendas reclamadas: os totais batem com a tela Recebimento do ML (0,00; -81,15; 0,00; 2,98; 0,00).
+- **"Provisório até o ML fechar a venda".** A conta mostra uma faixa com o motivo enquanto o dinheiro não foi liberado, o faturamento da venda ainda não foi lido ou a devolução está em andamento. Fechada, mostra "Conta fechada, com os valores do Mercado Livre". Sem o pagamento lido, fica a conta calculada, marcada como estimativa.
+- O faturamento guarda qual cobrança cada cancelamento anula (`anula_id`).
+
 ## v1.25.1 — 2026-12-02
 
 - **Comparação das fontes aceita número de carrinho.** Quando o número da tela do ML é o do carrinho (pack), `/api/admin/ml/fontes` abre cada pedido do carrinho em vez de responder "pedido não existe". Faz só uma consulta de faturamento por venda (o ML limita a 5 por minuto) e aceita até 5 vendas por vez.

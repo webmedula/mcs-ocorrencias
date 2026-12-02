@@ -853,7 +853,7 @@
     const etiquetaNota = c.etiquetaOrigem === "faturamento" ? " (confirmada no faturamento)" : c.etiquetaOrigem === "devolucao" ? " (custo do envio da devolução no ML)"
       : c.etiquetaOrigem === "devolucao_manual" ? " (lançada na devolução)" : c.etiquetaOrigem === "mediador" ? " (prevista, pela mensagem do mediador)" : "";
     // v1.10.4: mesma ordem do "Recebimento" do ML (preço, tarifa, envios, cancelamentos, total), só com dados reais
-    const origemTxt = (o2) => (o2 === "pagamento" ? " (pelo pagamento do ML)" : o2 === "faturamento" ? " (crédito no faturamento do ML)" : o2 === "venda_cancelada" ? " (venda cancelada: o ML desfaz o frete)" : "");
+    const origemTxt = (o2) => (o2 === "mercado_livre" ? "" : o2 === "pagamento" ? " (pelo pagamento do ML)" : o2 === "faturamento" ? " (crédito no faturamento do ML)" : o2 === "venda_cancelada" ? " (venda cancelada: o ML desfaz o frete)" : "");
     const custoLinha = c.custoProduto == null ? null : c.custoConta == null ? { info: c.custoProduto } : -c.custoConta;
     const grupo = (titulo, itens) => {
       const vis = itens.filter((x) => x[1] != null);
@@ -877,7 +877,8 @@
         ["Tarifas canceladas pelo ML", c.tarifasCanceladas, " (reembolso menos o líquido que a MCS recebeu)"],
       ]),
       grupo("MCS", [
-        ["Outros créditos do ML", c.outrosCreditos ? c.outrosCreditos : null, c.recuperadoDevolucao && c.recuperadoDevolucao >= c.outrosCreditos ? " (recuperado, lançado na devolução)" : " (coberturas e bonificações no faturamento)"],
+        ["Outros créditos do ML", c.outrosCreditos ? c.outrosCreditos : null, c.outrosCreditosOrigem ? (c.outrosCreditosOrigem === "devolucao" ? " (recuperado, lançado na devolução)" : " (créditos do faturamento sem cobrança correspondente)")
+          : c.recuperadoDevolucao && c.recuperadoDevolucao >= c.outrosCreditos ? " (recuperado, lançado na devolução)" : " (coberturas e bonificações no faturamento)"],
         ["Outros custos da devolução", c.outrosDevolucao ? -c.outrosDevolucao : null, " (lançado na devolução)"],
         ["Custo do produto", custoLinha, c.custoNota ? ` (${c.custoNota})` : ""],
       ]));
@@ -892,6 +893,10 @@
       if (r.ok) await recarregar(); else { msgAt.textContent = " " + (r.json.erro || "Não foi possível ler o Mercado Livre."); mostrar(msgAt, true); }
     });
     const faixaErro = c.erroMl ? h("div", { class: "faixa aviso-f" }, c.erroMl) : null;
+    // v1.26.0: conta montada só com os dados do ML; provisória enquanto o ML ainda pode mudar algo
+    const faixaOficial = c.totalMl == null ? null : c.provisorio
+      ? h("div", { class: "faixa aviso-f" }, c.oficial ? "Provisório até o ML fechar a venda: " : "Estimativa: ", (c.provisorioMotivos || []).join("; ") + ".")
+      : c.oficial ? h("div", { class: "faixa ok" }, "Conta fechada, com os valores do Mercado Livre.") : null;
     const semDados = c.preco == null && !c.erroMl ? h("p", { class: "aviso" }, "Os valores do Mercado Livre ainda não foram lidos para esta venda.") : null;
     const total = h("div", { class: "conta-total" },
       h("div", {}, h("span", {}, "Total no Mercado Livre"), h("b", { class: (c.totalMl ?? 0) < 0 ? "neg" : "pos" }, sinal(c.totalMl))),
@@ -961,7 +966,7 @@
     // v1.19.0: recolhida por padrão; o resumo já mostra o resultado
     return h("details", { class: "faixa ml-info conta" },
       h("summary", {}, h("strong", {}, "Conta da venda"), c.resultado != null ? h("span", { class: c.resultado < 0 ? "neg" : "pos" }, ` · Resultado para a MCS: ${sinal(c.resultado)}`) : null, h("span", { class: "dica" }, " (clique para abrir)")),
-      faixaErro, semDados, faixaDesfeita, dl, total, h("p", { class: "aviso" }, btAt, msgAt),
+      faixaErro, semDados, faixaDesfeita, faixaOficial, dl, total, h("p", { class: "aviso" }, btAt, msgAt),
       dinheiro ? h("p", { class: "aviso" }, dinheiro) : null, reput, pendFaixa, blocoTiny, lanc, f);
   }
 

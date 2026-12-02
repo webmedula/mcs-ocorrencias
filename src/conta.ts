@@ -103,6 +103,135 @@ export function estornosDoPagamento(pagamento: any): { tarifa: number | null; en
 /** Pagamento no Mercado Pago (a API de pagamentos do ML responde 404; o token do ML vale no Mercado Pago). */
 export const pagamentoMp = (id: string) => ml(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(id)}`);
 
+// ---------- v1.26.0: conta montada só com o que o ML informa ----------
+/** Cobrança do pagamento no Mercado Pago (charges_details), em centavos. */
+export interface CobrancaMp { nome: string; tipo: string; de: string; valor: number; estornado: number }
+/** Resumo do pagamento no Mercado Pago, em centavos, guardado na conta da venda. */
+export interface PagamentoMp {
+  id: string; status: string | null; valor: number | null; freteComprador: number; reembolsado: number;
+  liberado: boolean | null; liberacao: string | null; cobrancas: CobrancaMp[];
+}
+
+export function resumoPagamentoMp(p: any): PagamentoMp | null {
+  if (!p || typeof p !== "object" || p.id == null) return null;
+  const c = (v: unknown) => cent(v) ?? 0;
+  const cd: any[] = Array.isArray(p.charges_details) ? p.charges_details : [];
+  return {
+    id: String(p.id), status: p.status ?? null, valor: cent(p.transaction_amount),
+    freteComprador: c(p.shipping_amount ?? p.shipping_cost), reembolsado: c(p.transaction_amount_refunded),
+    liberado: p.money_release_status ? p.money_release_status === "released" : null, liberacao: sqlData(p.money_release_date),
+    cobrancas: cd.map((x) => ({
+      nome: String(x?.name ?? ""), tipo: String(x?.type ?? ""), de: String(x?.accounts?.from ?? "collector").toLowerCase(),
+      valor: c(x?.amounts?.original), estornado: c(x?.amounts?.refunded),
+    })),
+  };
+}
+
+type Tipo = "tarifa" | "envio" | "etiqueta" | "outro";
+
+/** Tipo de uma cobrança do pagamento. Juros do parcelamento (financing_fee, pago pelo comprador no acréscimo e repassado
+ *  em financing_transfer) e cupom não entram; cobrança que não é do vendedor também não. */
+function tipoCobranca(ch: CobrancaMp): Tipo | null {
+  if (ch.de && ch.de !== "collector") return null;
+  const nome = ch.nome.toLowerCase(), t = `${nome} ${ch.tipo}`.toLowerCase();
+  if (/^financing_(fee|transfer)$/.test(nome) || /coupon|cupom/.test(t)) return null;
+  if (/ship|envio|frete/.test(t)) return "envio";
+  if (/fee|tarifa|comis/.test(t)) return "tarifa";
+  return "outro";
+}
+
+/** Tipo de um lançamento do faturamento (cobrança ou cancelamento dela). A taxa de parcelamento é o mesmo juro acima. */
+function tipoLancamento(l: { subtipo: string | null; descricao: string; categoria: string; mercado?: string | null }): Tipo | null {
+  const sub = String(l.subtipo ?? "").toUpperCase(), d = l.descricao || "";
+  if (/FONPN/.test(sub) || /parcelamento/i.test(d)) return null;
+  if (l.categoria === "etiqueta_devolucao" || /devolu|return/i.test(d) && /envio|frete|etiqueta|shipping/i.test(d)) return "etiqueta";
+  if (l.mercado === "SHIPPING" || /envio|frete|shipping/i.test(d)) return "envio";
+  if (/^[CB]VV/.test(sub) || /custo por vender|custo por cobrar|taxa de recebimento|tarifa de venda|comiss/i.test(d)) return "tarifa";
+  return "outro";
+}
+
+export interface LinhaFat { detail_id: string; tipo: string; subtipo: string | null; descricao: string; valor_centavos: number; categoria: string; debitado: number | null; mercado?: string | null; anula_id?: string | null }
+
+export interface ContaMl {
+  preco: number; tarifa: number; envio: number; etiqueta: number | null; outrasCobrancas: number;
+  produtoDevolvido: number; freteCompradorDevolvido: number; tarifaCancelada: number; envioCancelado: number;
+  cancelamentos: number; total: number; outrosCreditos: number;
+  liberado: boolean | null; liberacao: string | null; status: string | null;
+}
+
+/** A conta do "Recebimento" do ML, só com dados do ML: as cobranças do pagamento (com o que foi estornado de cada uma)
+ *  mais o que o faturamento cobrou ou cancelou à parte. Uma cobrança do faturamento que já está no pagamento (mesmo tipo e
+ *  valor, ou marcada como descontada do pagamento) não conta de novo, e o cancelamento dela também não (o estorno no
+ *  pagamento já mostra). Crédito do faturamento sem cobrança correspondente vai para "outros créditos". Centavos. */
+export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
+  let preco = 0, tarifa = 0, envioPag = 0, tarifaEst = 0, envioEst = 0, freteComp = 0, reemb = 0, outras = 0, outrasEst = 0;
+  const naPag: { tipo: Tipo; valor: number; usado: boolean }[] = [];
+  for (const p of pags) {
+    preco += p.valor ?? 0; freteComp += p.freteComprador; reemb += p.reembolsado;
+    for (const ch of p.cobrancas) {
+      const k = tipoCobranca(ch);
+      if (!k) continue;
+      if (k === "envio") { envioPag += ch.valor; envioEst += ch.estornado; }
+      else if (k === "tarifa") { tarifa += ch.valor; tarifaEst += ch.estornado; }
+      else { outras += ch.valor; outrasEst += ch.estornado; }
+      naPag.push({ tipo: k, valor: ch.valor, usado: false });
+    }
+  }
+  // O frete pago pelo comprador entra na cobrança de envio do pagamento; a parte da MCS é o resto. Quando o reembolso passa
+  // do preço, o ML devolveu esse frete ao comprador (linha "Cancelamento do pagamento do frete").
+  const freteCompradorDevolvido = Math.min(freteComp, Math.max(0, reemb - preco));
+  const envioMcs = Math.max(0, envioPag - freteComp);
+  const envioCanceladoPag = Math.min(envioMcs + freteCompradorDevolvido, envioEst);
+  const produtoDevolvido = reemb - freteCompradorDevolvido;
+
+  const cobertas = new Set<string>();
+  const extras = new Map<string, { tipo: Tipo; valor: number; cancelado: boolean }>();
+  for (const l of lanc) {
+    if (l.valor_centavos <= 0) continue;
+    const k = tipoLancamento(l);
+    if (!k) { cobertas.add(l.detail_id); continue; }
+    const kp: Tipo = k === "etiqueta" ? "envio" : k;
+    const m = naPag.find((x) => !x.usado && x.tipo === kp && Math.abs(x.valor - l.valor_centavos) <= 1);
+    if (m) { m.usado = true; cobertas.add(l.detail_id); continue; }
+    if (l.debitado === 1 && k !== "etiqueta") { cobertas.add(l.detail_id); continue; }
+    extras.set(l.detail_id, { tipo: k, valor: l.valor_centavos, cancelado: false });
+  }
+  const soma = (k: Tipo) => [...extras.values()].filter((e) => e.tipo === k).reduce((t, e) => t + e.valor, 0);
+  let cancTarifa = 0, cancEnvio = 0, cancOutras = 0, outrosCreditos = 0;
+  for (const l of lanc) {
+    if (l.valor_centavos >= 0) continue;
+    const v = -l.valor_centavos;
+    if (l.anula_id && cobertas.has(l.anula_id)) continue;
+    let alvo = l.anula_id ? extras.get(l.anula_id) : undefined;
+    if (!l.anula_id || (!alvo && !cobertas.has(l.anula_id))) {
+      const k = tipoLancamento(l);
+      alvo = [...extras.values()].find((e) => !e.cancelado && (e.tipo === k || (k === "envio" && e.tipo === "etiqueta")) && Math.abs(e.valor - v) <= 1);
+      // Sem ligação: cancelamento de algo que já veio estornado no pagamento não conta de novo
+      if (!alvo && k && k !== "outro" && naPag.some((x) => x.usado && (x.tipo === k || (k === "etiqueta" && x.tipo === "envio")) && Math.abs(x.valor - v) <= 1)) continue;
+    }
+    if (alvo && !alvo.cancelado) {
+      alvo.cancelado = true;
+      if (alvo.tipo === "tarifa") cancTarifa += v; else if (alvo.tipo === "outro") cancOutras += v; else cancEnvio += v;
+    } else outrosCreditos += v;
+  }
+  const etiquetaFat = soma("etiqueta");
+  const tarifaTotal = tarifa + soma("tarifa");
+  const envioTotal = envioMcs + soma("envio");
+  const outrasTotal = outras + soma("outro");
+  const tarifaCancelada = tarifaEst + cancTarifa + outrasEst + cancOutras;
+  const envioCancelado = envioCanceladoPag + cancEnvio;
+  const cancelamentos = -produtoDevolvido - freteCompradorDevolvido + tarifaCancelada + envioCancelado;
+  const total = preco - tarifaTotal - envioTotal - etiquetaFat - outrasTotal + cancelamentos;
+  const lib = pags.map((p) => p.liberado);
+  return {
+    preco, tarifa: tarifaTotal, envio: envioTotal, etiqueta: [...extras.values()].some((e) => e.tipo === "etiqueta") ? etiquetaFat : null, outrasCobrancas: outrasTotal,
+    produtoDevolvido, freteCompradorDevolvido, tarifaCancelada, envioCancelado, cancelamentos, total, outrosCreditos,
+    liberado: lib.length ? (lib.every((x) => x === true) ? true : lib.some((x) => x === false) ? false : null) : null,
+    liberacao: pags.map((p) => p.liberacao).filter(Boolean).sort().pop() ?? null,
+    status: pags[0]?.status ?? null,
+  };
+}
+
 /** Quanto o vendedor paga de um envio (ida ou volta), em centavos. */
 export function custoDoVendedor(custos: any, vendedor: string): number | null {
   if (!custos || typeof custos !== "object") return null;
@@ -137,6 +266,8 @@ export interface Lancamento {
   data: string | null; mercado: string | null; categoria: Categoria;
   /** 1 = já descontado do pagamento da venda; 0 = cobrado à parte (fatura); null = o ML não informou */
   debitado: number | null;
+  /** v1.26.0: cobrança que este lançamento cancela (charge_bonified_id) */
+  anulaId: string | null;
 }
 export type Categoria = "etiqueta_devolucao" | "frete" | "tarifa_venda" | "credito" | "outro";
 
@@ -177,6 +308,7 @@ export function lerLancamento(item: any, periodo: string): Lancamento | null {
     data: sqlData(ci.creation_date_time) ?? (typeof ci.creation_date_time === "string" ? ci.creation_date_time.replace("T", " ").slice(0, 19) : null),
     categoria: classificarLancamento(base),
     debitado: ci.debited_from_operation === "YES" ? 1 : ci.debited_from_operation === "NO" ? 0 : null,
+    anulaId: ci.charge_bonified_id != null ? String(ci.charge_bonified_id) : null,
   };
 }
 
@@ -212,10 +344,11 @@ function rebaixarParaDebitado() {
 rebaixarParaDebitado();
 
 const insLanc = () => db.prepare(
-  `INSERT INTO ml_faturamento (detail_id, periodo, pedido, envio_id, tipo, subtipo, descricao, valor_centavos, bruto_centavos, data, mercado, categoria, debitado)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
-   ON CONFLICT(detail_id) DO UPDATE SET pedido = excluded.pedido, envio_id = COALESCE(excluded.envio_id, ml_faturamento.envio_id), valor_centavos = excluded.valor_centavos,
-     categoria = excluded.categoria, periodo = excluded.periodo, debitado = COALESCE(excluded.debitado, ml_faturamento.debitado)`,
+  `INSERT INTO ml_faturamento (detail_id, periodo, pedido, envio_id, tipo, subtipo, descricao, valor_centavos, bruto_centavos, data, mercado, categoria, debitado, anula_id)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+   ON CONFLICT(detail_id) DO UPDATE SET pedido = COALESCE(excluded.pedido, ml_faturamento.pedido), envio_id = COALESCE(excluded.envio_id, ml_faturamento.envio_id), valor_centavos = excluded.valor_centavos,
+     categoria = excluded.categoria, periodo = CASE WHEN excluded.periodo = 'venda' THEN ml_faturamento.periodo ELSE excluded.periodo END,
+     debitado = COALESCE(excluded.debitado, ml_faturamento.debitado), anula_id = COALESCE(excluded.anula_id, ml_faturamento.anula_id)`,
 );
 
 export function gravarLancamentos(itens: any[], periodo: string): number {
@@ -225,7 +358,7 @@ export function gravarLancamentos(itens: any[], periodo: string): number {
     for (const it of itens) {
       const l = lerLancamento(it, periodo);
       if (!l) continue;
-      ins.run(l.detailId, l.periodo, l.pedido, l.envioId, l.tipo, l.subtipo, l.descricao, l.valor, l.bruto, l.data, l.mercado, l.categoria, l.debitado);
+      ins.run(l.detailId, l.periodo, l.pedido, l.envioId, l.tipo, l.subtipo, l.descricao, l.valor, l.bruto, l.data, l.mercado, l.categoria, l.debitado, l.anulaId);
       n++;
     }
   })();
@@ -319,7 +452,7 @@ export function lancamentosDoPedido(pedido: string, envios: (string | null | und
   const ids = [...new Set(envios.filter((e): e is string => Boolean(e)))];
   const porEnvio = ids.length ? ` OR envio_id IN (${ids.map(() => "?").join(",")})` : "";
   return db.prepare(
-    `SELECT detail_id, periodo, categoria, tipo, subtipo, descricao, valor_centavos, bruto_centavos, data, envio_id, pedido, debitado
+    `SELECT detail_id, periodo, categoria, tipo, subtipo, descricao, valor_centavos, bruto_centavos, data, envio_id, pedido, debitado, mercado, anula_id
      FROM ml_faturamento WHERE pedido = ?${porEnvio} ORDER BY data, detail_id`,
   ).all(pedido, ...ids) as any[];
 }
@@ -335,10 +468,21 @@ export async function atualizarContaVenda(ocId: number, pedidoMl: any, vendedor:
     }
     const atual = db.prepare("SELECT * FROM conta_venda WHERE ocorrencia_id = ?").get(ocId) as any | undefined;
     // v1.21.4: com reembolso, o pagamento no Mercado Pago diz o que o ML estornou de tarifa e de envio
+    // v1.26.0: o pagamento no Mercado Pago é lido sempre (cobranças e estornos de cada uma): é a base da conta pelo ML
     let est: { tarifa: number | null; envio: number | null } = { tarifa: null, envio: null };
-    if ((r.reembolso ?? 0) > 0 && r.pagamentoIds.length) {
-      try { est = estornosDoPagamento(await pagamentoMp(r.pagamentoIds[0])); }
-      catch (e: any) { console.error(`[conta] pagamento no Mercado Pago ${r.pagamentoIds[0]}: ${e?.message}`); }
+    let mpJson: string | null = null;
+    if (r.pagamentoIds.length) {
+      const lidos: PagamentoMp[] = [];
+      let falhou = false;
+      for (const [i, id] of r.pagamentoIds.slice(0, 3).entries()) {
+        try {
+          const bruto = await pagamentoMp(id);
+          if (i === 0 && (r.reembolso ?? 0) > 0) est = estornosDoPagamento(bruto);
+          const rp = resumoPagamentoMp(bruto);
+          if (rp) lidos.push(rp); else falhou = true;
+        } catch (e: any) { falhou = true; console.error(`[conta] pagamento no Mercado Pago ${id}: ${e?.message}`); }
+      }
+      if (lidos.length && !falhou) mpJson = JSON.stringify(lidos);
     }
     // Frete de ida: consulta uma vez (não muda depois de entregue)
     let freteIda: number | null = atual?.frete_ida_centavos ?? null;
@@ -352,8 +496,8 @@ export async function atualizarContaVenda(ocId: number, pedidoMl: any, vendedor:
     const reputacaoOrigem = atual?.reputacao_origem === "manual" ? "manual" : med.reputacaoAfetada == null ? atual?.reputacao_origem ?? null : "mediador";
     db.prepare(
       `INSERT INTO conta_venda (ocorrencia_id, preco_centavos, tarifa_centavos, frete_ida_centavos, etiqueta_prevista_centavos, reembolso_centavos, liquido_centavos,
-         pagamento_status, liberado, liberacao_em, reputacao_afetada, reputacao_origem, pedido_status, cancelado_em, estorno_tarifa_pag_centavos, estorno_envio_pag_centavos, envio_ida_id, ml_atualizado_em)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
+         pagamento_status, liberado, liberacao_em, reputacao_afetada, reputacao_origem, pedido_status, cancelado_em, estorno_tarifa_pag_centavos, estorno_envio_pag_centavos, envio_ida_id, pagamento_mp_json, ml_atualizado_em)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))
        ON CONFLICT(ocorrencia_id) DO UPDATE SET preco_centavos = excluded.preco_centavos, tarifa_centavos = excluded.tarifa_centavos,
          frete_ida_centavos = COALESCE(excluded.frete_ida_centavos, conta_venda.frete_ida_centavos),
          etiqueta_prevista_centavos = COALESCE(excluded.etiqueta_prevista_centavos, conta_venda.etiqueta_prevista_centavos),
@@ -366,14 +510,40 @@ export async function atualizarContaVenda(ocId: number, pedidoMl: any, vendedor:
          estorno_tarifa_pag_centavos = COALESCE(excluded.estorno_tarifa_pag_centavos, conta_venda.estorno_tarifa_pag_centavos),
          estorno_envio_pag_centavos = COALESCE(excluded.estorno_envio_pag_centavos, conta_venda.estorno_envio_pag_centavos),
          envio_ida_id = COALESCE(excluded.envio_ida_id, conta_venda.envio_ida_id),
+         pagamento_mp_json = COALESCE(excluded.pagamento_mp_json, conta_venda.pagamento_mp_json),
          ml_atualizado_em = datetime('now')`,
     ).run(ocId, r.preco, r.tarifa, freteIda, med.etiquetaPrevista, r.reembolso, r.liquido, r.pagamentoStatus,
-      r.liberado == null ? null : r.liberado ? 1 : 0, r.liberacaoEm, reputacao, reputacaoOrigem, r.pedidoStatus, r.canceladoEm, est.tarifa, est.envio, r.envioIdaId);
+      r.liberado == null ? null : r.liberado ? 1 : 0, r.liberacaoEm, reputacao, reputacaoOrigem, r.pedidoStatus, r.canceladoEm, est.tarifa, est.envio, r.envioIdaId, mpJson);
     db.prepare("UPDATE conta_venda SET ml_erro = NULL WHERE ocorrencia_id = ?").run(ocId);
   } catch (e: any) {
     console.error(`[conta] ocorrência ${ocId}: ${e?.message}`);
     registrarErroConta(ocId, `Falha ao montar a conta: ${String(e?.message ?? e).slice(0, 200)}`);
   }
+}
+
+/** v1.26.0: faturamento de uma venda (cobranças e cancelamentos ligados ao pedido, inclusive os cobrados à parte, como
+ *  frete extra e etiqueta de devolução). O ML limita esta API a 5 chamadas por minuto: passa pelo mesmo espaçamento. */
+export async function atualizarFaturamentoDaVenda(ocId: number, pedido: string): Promise<number> {
+  const r: any = await comLimite(() => ml(`/billing/integration/group/ML/order/details?order_ids=${encodeURIComponent(pedido)}`));
+  let n = 0;
+  for (const res of Array.isArray(r?.results) ? r.results : []) n += gravarLancamentos(Array.isArray(res?.details) ? res.details : [], "venda");
+  db.prepare("INSERT OR IGNORE INTO conta_venda (ocorrencia_id) VALUES (?)").run(ocId);
+  db.prepare("UPDATE conta_venda SET fat_venda_em = datetime('now') WHERE ocorrencia_id = ?").run(ocId);
+  return n;
+}
+
+/** Vendas cujo faturamento ainda vale consultar: nunca consultado, ou conta ainda provisória (dinheiro retido ou devolução
+ *  em andamento) e consulta com mais de um dia. As mais recentes primeiro. */
+export function faturamentosPendentes(limite = 4): { id: number; pedido: string }[] {
+  return db.prepare(
+    `SELECT o.id, o.pedido FROM ocorrencias o JOIN conta_venda c ON c.ocorrencia_id = o.id
+     LEFT JOIN devolucoes d ON d.ocorrencia_id = o.id
+     WHERE o.pedido IS NOT NULL AND o.pedido != '' AND o.anonimizada = 0 AND c.preco_centavos IS NOT NULL
+       AND (c.fat_venda_em IS NULL OR (c.fat_venda_em < datetime('now','-1 day')
+         AND (c.liberado IS NOT 1 OR d.status IN ('aguardando_liberacao','liberada','em_transito','recebida','em_contestacao') OR c.fat_venda_em < datetime('now','-7 days'))
+         AND o.criado_em > datetime('now','-120 days')))
+     ORDER BY c.fat_venda_em IS NOT NULL, o.criado_em DESC LIMIT ?`,
+  ).all(limite) as { id: number; pedido: string }[];
 }
 
 /** Falha ao montar a conta: fica gravada (aparece no painel) e marca a tentativa, para a rotina não insistir em seguida. */
@@ -502,7 +672,7 @@ export function contaDa(ocId: number): any | null {
   const cancelamentos = -(c.reembolso_centavos ?? 0) + tarifaCancelada + envioCancelado + tarifasCanceladas;
   const totalMl = !temBase ? null : (c.preco_centavos ?? 0) - (c.tarifa_centavos ?? 0) - envios + cancelamentos;
   const resultado = totalMl == null ? null : totalMl + outrosCreditos - (v.custoConta ?? 0) - outrosDevolucao;
-  return {
+  const out: any = {
     vendaDesfeita: v.desfeita, motivoDesfeita: v.motivo,
     pedidoCancelado: c.pedido_status === "cancelled", canceladoEm: c.cancelado_em ?? null,
     cancelamentos: temBase ? reais(cancelamentos) : null,
@@ -534,6 +704,54 @@ export function contaDa(ocId: number): any | null {
     reputacaoAfetada: c.reputacao_afetada == null ? null : Boolean(c.reputacao_afetada), reputacaoOrigem: c.reputacao_origem,
     atualizadoEm: c.ml_atualizado_em, erroMl: c.ml_erro ?? null,
     lancamentos: lanc.map((l) => ({ categoria: l.categoria, descricao: l.descricao, valor: l.valor_centavos / 100, data: l.data, periodo: l.periodo, debitado: l.debitado == null ? null : Boolean(l.debitado) })),
+  };
+  return aplicarContaPeloMl(out, c, lanc, dev ?? null, freteDevolucao, v, outrosDevolucao);
+}
+
+const DEVOLUCAO_ABERTA = new Set(["aguardando_liberacao", "liberada", "em_transito", "recebida", "em_contestacao"]);
+
+/** v1.26.0: com o pagamento no Mercado Pago guardado, a conta passa a ser a do ML (contaPeloMl), sem regras deduzidas.
+ *  Fica marcada como provisória enquanto o ML ainda pode mudar algo: dinheiro retido, faturamento da venda ainda não lido,
+ *  devolução em andamento. Sem o pagamento, fica a conta calculada (v1.25), marcada como estimativa. */
+function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string; frete_origem: string | null; recuperado_centavos: number | null } | null,
+  freteDevolucao: number | null, v: { custoConta: number | null }, outrosDevolucao: number): any {
+  let pags: PagamentoMp[] = [];
+  try { pags = c.pagamento_mp_json ? JSON.parse(c.pagamento_mp_json) : []; } catch { pags = []; }
+  if (!pags.some((p) => p.valor != null)) {
+    return { ...out, oficial: false, provisorio: out.totalMl != null, provisorioMotivos: out.totalMl != null ? ["conta estimada: o pagamento no Mercado Pago ainda não foi lido"] : [] };
+  }
+  const k = contaPeloMl(pags, lanc);
+  // Etiqueta de devolução: a cobrada no faturamento; enquanto não aparece, a digitada pela equipe na devolução
+  const etiqueta = k.etiqueta ?? freteDevolucao;
+  const etiquetaOrigem = k.etiqueta != null ? "faturamento" : freteDevolucao != null ? "devolucao_manual" : null;
+  const totalMl = k.total - (k.etiqueta == null ? freteDevolucao ?? 0 : 0);
+  const outrosCreditos = Math.max(k.outrosCreditos, dev?.recuperado_centavos ?? 0);
+  const resultado = totalMl + outrosCreditos - (v.custoConta ?? 0) - outrosDevolucao;
+  const motivos: string[] = [];
+  if (k.liberado !== true) motivos.push("o dinheiro da venda ainda não foi liberado pelo ML");
+  if (!c.fat_venda_em) motivos.push("o faturamento desta venda ainda não foi lido");
+  const devAberta = dev != null && DEVOLUCAO_ABERTA.has(dev.status);
+  if (devAberta) motivos.push("devolução em andamento: o ML ainda pode cobrar a etiqueta ou devolver tarifas");
+  if (k.etiqueta == null && freteDevolucao != null) motivos.push("etiqueta de devolução digitada pela equipe, ainda não cobrada no faturamento");
+  return {
+    ...out,
+    oficial: true, provisorio: motivos.length > 0, provisorioMotivos: motivos, faturamentoVendaEm: c.fat_venda_em ?? null,
+    preco: reais(k.preco), tarifa: reais(k.tarifa + k.outrasCobrancas),
+    freteIda: reais(k.envio), freteCobrado: null,
+    etiqueta: reais(etiqueta), etiquetaOrigem,
+    envios: reais(k.envio + (etiqueta ?? 0)),
+    cancelamentos: reais(k.cancelamentos),
+    cancelProduto: k.produtoDevolvido ? reais(k.produtoDevolvido) : null,
+    freteCompradorDevolvido: k.freteCompradorDevolvido ? reais(k.freteCompradorDevolvido) : null,
+    tarifaCancelada: k.tarifaCancelada ? reais(k.tarifaCancelada) : null, tarifaCanceladaOrigem: k.tarifaCancelada ? "mercado_livre" : null,
+    envioCancelado: k.envioCancelado ? reais(k.envioCancelado) : null, envioCanceladoOrigem: k.envioCancelado ? "mercado_livre" : null,
+    tarifasCanceladas: null,
+    creditos: reais(k.tarifaCancelada + k.envioCancelado + outrosCreditos),
+    outrosCreditos: reais(outrosCreditos), outrosCreditosOrigem: k.outrosCreditos >= (dev?.recuperado_centavos ?? 0) ? "faturamento" : "devolucao",
+    reembolso: reais(k.produtoDevolvido + k.freteCompradorDevolvido),
+    totalMl: reais(totalMl), resultado: reais(resultado),
+    pagamentoStatus: k.status ?? out.pagamentoStatus,
+    liberado: k.liberado ?? out.liberado, liberacaoEm: k.liberacao ?? out.liberacaoEm,
   };
 }
 

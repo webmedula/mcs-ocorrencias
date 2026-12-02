@@ -9,7 +9,7 @@ import { gerarProtocolo } from "./protocol.js";
 import { buscarPedido } from "./tiny.js";
 import { guardarFoto, type Produto } from "./produtos.js";
 import { sincronizarDevolucao, precisaVerDevolucao, refazerFretesDevolucao } from "./devolucoes.js";
-import { atualizarContaVenda, contaDa, contasPendentes, lancamentosDoPedido, registrarErroConta, statusFaturamento } from "./conta.js";
+import { atualizarContaVenda, atualizarFaturamentoDaVenda, contaDa, contasPendentes, faturamentosPendentes, lancamentosDoPedido, registrarErroConta, statusFaturamento } from "./conta.js";
 import { atualizarCustoTiny } from "./custo.js";
 
 export function statusConexao() {
@@ -590,6 +590,8 @@ export async function atualizarContaAgora(oc: { id: number; pedido: string }): P
   const c = conexao();
   if (!c) throw new MlErro(409, "Mercado Livre não conectado.");
   await atualizarConta(oc.id, oc.pedido, c.user_id);
+  // v1.26.0: o faturamento da venda (limite de 5 por minuto no ML) segue em segundo plano
+  void atualizarFaturamentoDaVenda(oc.id, oc.pedido).catch((e) => console.error(`[conta] faturamento do pedido ${oc.pedido}: ${e?.message}`));
 }
 
 /** Reconsulta a conta de algumas ocorrências do ML por rodada (dinheiro ainda retido, ou conta antiga/inexistente). */
@@ -598,6 +600,11 @@ export async function completarContas(max = 10): Promise<number> {
   if (!c) return 0;
   let n = 0;
   for (const p of contasPendentes(max)) { await atualizarConta(p.id, p.pedido, c.user_id); n++; }
+  // v1.26.0: faturamento por venda, poucas por rodada (o ML permite 5 consultas por minuto)
+  for (const p of faturamentosPendentes(4)) {
+    try { await atualizarFaturamentoDaVenda(p.id, p.pedido); }
+    catch (e: any) { console.error(`[conta] faturamento do pedido ${p.pedido}: ${e?.message}`); break; }
+  }
   return n;
 }
 
