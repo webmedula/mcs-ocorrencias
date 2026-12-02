@@ -76,6 +76,19 @@ export async function buscarPedido(numeroPedido: string): Promise<TinyResultado>
   }
 }
 
+/** v1.26.3: pedido do Mercado Livre no Tiny. O Tiny guarda em numero_ecommerce o número da venda, o do carrinho (pack)
+ *  quando a compra é de carrinho, ou "S" + o número do envio em alguns pedidos (visto no tiny-pedidos-nf). Tenta os três. */
+export async function buscarPedidoMl(pedido: string, carrinho?: string | null, envio?: string | null): Promise<TinyResultado> {
+  const t = await buscarPedido(pedido);
+  if (t.status !== "nao_encontrado") return t;
+  for (const alt of [carrinho, envio ? `S${envio}` : null]) {
+    if (!alt || alt === pedido) continue;
+    const t2 = await buscarPedido(alt);
+    if (t2.status !== "nao_encontrado") return t2;
+  }
+  return t;
+}
+
 // ---------- Produtos do pedido (v1.7.0) ----------
 const MAX_ITENS = 5;
 const num = (v: unknown) => {

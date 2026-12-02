@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.26.3 — 2026-12-02
+
+- **Pedido do ML no Tiny também pelo carrinho e pelo envio.** O Tiny guarda no "número do e-commerce" o número da venda, o do carrinho (compra de carrinho) ou "S" + o número do envio (em alguns pedidos, como já visto no sistema de NF). A Central só tentava a venda e o carrinho, e só na importação; casos como MCS-20261126-RP67Y6 ficavam "Pedido não encontrado no Tiny". Agora tenta os três na importação e na busca de custo (rotina diária e botão "Buscar custo no Tiny"), usando o carrinho e o envio de ida guardados na conta da venda. Quando acha, o caso passa a "encontrado".
+
 ## v1.26.2 — 2026-12-02
 
 - **Reembolso pago pelo ML não sai da conta da MCS.** Quando o Mercado Livre reembolsa o comprador com dinheiro dele (Compra Garantida; no Mercado Pago o pagamento vem como `bpp_covered`), o reembolso não entra mais como "Cancelamento do produto". A conta mostra a linha "Reembolso ao comprador pago pelo ML", fora do total. Ex.: venda 2000015779280939 (Full, produto descartado): a Central dava -35,77; agora dá 100,22, igual ao ML.
