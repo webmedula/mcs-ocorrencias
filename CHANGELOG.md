@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.27.0 — 2026-12-02
+
+- **Aba Conferência com um botão só.** Conferência do produto, custos desta venda e o desfecho do caso ficam na mesma aba e são salvos juntos pelo botão "Salvar", no fim. Só o que mudou é enviado (um custo intocado não vira "digitado"). Nos casos com devolução, o desfecho saiu da aba Detalhes e foi para a Conferência.
+- Marcar ou desmarcar os itens que voltaram (pedidos com kit ou várias unidades) já grava na hora, sem o botão "Salvar itens da devolução".
+
 ## v1.26.3 — 2026-12-02
 
 - **Pedido do ML no Tiny também pelo carrinho e pelo envio.** O Tiny guarda no "número do e-commerce" o número da venda, o do carrinho (compra de carrinho) ou "S" + o número do envio (em alguns pedidos, como já visto no sistema de NF). A Central só tentava a venda e o carrinho, e só na importação; casos como MCS-20261126-RP67Y6 ficavam "Pedido não encontrado no Tiny". Agora tenta os três na importação e na busca de custo (rotina diária e botão "Buscar custo no Tiny"), usando o carrinho e o envio de ida guardados na conta da venda. Quando acha, o caso passa a "encontrado".

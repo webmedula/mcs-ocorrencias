@@ -356,10 +356,11 @@
       formNota, o.anonimizada || ehMl ? null : formResp,
       h("h3", {}, "Histórico"), hist, lgpd,
     ];
+    // v1.27.0: com devolução, o desfecho fica na aba Conferência (junto do botão Salvar)
     const acoesCaso = () => h("div", { class: "acoes-caso" },
       h("div", { class: "acao" }, h("label", { for: "d-status" }, "Mudar status"), seletor, msgStatus),
       blocoResponsavel(o),
-      blocoDesfecho(o));
+      o.devolucao ? null : blocoDesfecho(o));
     const plano = (xs) => xs.flat(Infinity).filter((x) => x != null && x !== false);
 
     // v1.21.0: com devolução, a tela se divide em duas abas. "Conferência" tem só o que o funcionário usa ao abrir o pacote.
@@ -368,7 +369,7 @@
       const d = o.devolucao;
       const situacao = h("p", { class: "meta" }, `Devolução: ${d.statusRotulo}${d.envio.rastreio ? ` · rastreio ${d.envio.rastreio}` : ""}`);
       const painelConf = h("div", { class: "painel-aba", role: "tabpanel", id: "aba-conf" },
-        ...plano([blocoProdutos(o), tiny, dev.conf, dev.custos]));
+        ...plano([blocoProdutos(o), tiny, dev.conf, dev.custos, dev.desfecho, dev.salvar]));
       // v1.22.2: na aba Devoluções o caso fica só com o que importa para a devolução (sem conversa do ML, relato e LGPD)
       const modoDev = estado.aba === "devolucoes";
       const linkCompleto = modoDev && estado.eu?.papel === "gerente"
@@ -520,7 +521,9 @@
     const f = h("form", { class: "itens-tiny escolha", novalidate: true },
       h("p", { class: "aviso" }, h("strong", {}, "No Tiny"), kits.length ? ` (kit ${kits.join(", ")} aberto nas unidades)` : "", ". Marque o que voltou na devolução:"),
       unidades.map((u, i) => h("label", { class: "caixa", for: `it-un-${i}` }, caixas[i], h("span", {}, rotuloUnidade(u)))),
-      msg, h("button", { type: "submit", class: "sec mini" }, "Salvar itens da devolução"));
+      msg);
+    // v1.27.0: marcar ou desmarcar já grava (sem botão); a lista da conferência abaixo se ajusta
+    for (const cx of caixas) cx.addEventListener("change", () => f.requestSubmit());
     f.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       if (!caixas.some((c) => c.checked)) { msg.textContent = "Marque pelo menos um item."; mostrar(msg, true); return; }
@@ -704,15 +707,9 @@
       blocoUnid,
       h("label", { for: "dv-conf" }, blocoUnid ? "Resumo da devolução" : "Como o produto voltou"), confSel,
       h("label", { for: "dv-motivo" }, "Motivo real da devolução ", h("span", { class: "dica" }, "(para os números)")), motivoReal,
-      h("label", { for: "dv-obs" }, "Observações"), confObs, confMsg,
-      h("button", { type: "submit", class: "sec mini" }, "Salvar conferência"));
-    formConf.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      const corpo = { conferencia: confSel.value || null, conferenciaObs: confObs.value, motivoReal: motivoReal.value };
-      if (blocoUnid) corpo.unidades = Object.fromEntries([...fora.map((u) => [u.chave, "nao_devolvida"]), ...selUnid.map((sel) => [sel.dataset.chave, sel.value || null])]);
-      const r = await api("PATCH", `/ocorrencias/${encodeURIComponent(o.protocolo)}/devolucao`, corpo);
-      if (r.ok) await recarregar(); else { confMsg.textContent = r.json.erro || "Não foi possível salvar."; mostrar(confMsg, true); }
-    });
+      h("label", { for: "dv-obs" }, "Observações"), confObs, confMsg);
+    // v1.27.0: um botão só no fim da aba Conferência salva conferência, custos e desfecho
+    formConf.addEventListener("submit", (ev) => { ev.preventDefault(); void salvarTudo(); });
 
     // Custos (v1.17.0: o servidor manda custos = null para o perfil Atendimento, e o quadro some)
     const c = d.custos || {};
@@ -766,15 +763,64 @@
     const formCusto = h("form", { class: "acao custos-venda", novalidate: true },
       h("h3", {}, "Custos desta venda"),
       h("p", { class: "aviso" }, "Entram na Conta da venda (aba Detalhes do caso)."),
-      lFrete, iFrete, dicaFrete, alertaFrete, lPerda, iPerda, lOutros, iOutros, lRec, iRec, resumoCusto, custoMsg,
-      h("button", { type: "submit", class: "sec mini" }, "Salvar custos"));
-    formCusto.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      const v = { frete: lerReais(iFrete.value), perda: lerReais(iPerda.value), outros: lerReais(iOutros.value), recuperado: lerReais(iRec.value) };
-      if (Object.values(v).some((x) => Number.isNaN(x))) { custoMsg.textContent = "Valor inválido. Use, por exemplo, 49,90."; mostrar(custoMsg, true); return; }
-      const r = await api("PATCH", `/ocorrencias/${encodeURIComponent(o.protocolo)}/devolucao`, v);
-      if (r.ok) await recarregar(); else { custoMsg.textContent = r.json.erro || "Não foi possível salvar."; mostrar(custoMsg, true); }
-    });
+      lFrete, iFrete, dicaFrete, alertaFrete, lPerda, iPerda, lOutros, iOutros, lRec, iRec, resumoCusto, custoMsg);
+    formCusto.addEventListener("submit", (ev) => { ev.preventDefault(); void salvarTudo(); });
+
+    // v1.27.0: desfecho do caso na própria aba Conferência
+    const desfechos = estado.meta?.desfechos || {};
+    const opcoesDesf = Object.entries(desfechos).filter(([k]) => o.origem !== "ml" || DESFECHOS_ML.includes(k) || k === o.desfecho);
+    const selDesf = h("select", { id: "cf-desfecho" }, h("option", { value: "" }, "Não registrado"),
+      opcoesDesf.map(([k, v]) => h("option", { value: k, selected: k === o.desfecho }, v)));
+    const semCustos = estado.eu?.papel === "atendimento";
+    const custoDesf = h("input", { type: "text", id: "cf-custo", inputmode: "decimal", placeholder: "0,00", autocomplete: "off",
+      value: o.custo_centavos != null ? emReais(o.custo_centavos / 100) : "" });
+    const blocoDesf = h("form", { class: "acao conf-produto desfecho", novalidate: true },
+      h("h3", {}, "Desfecho do caso"),
+      h("div", { class: "campos-desfecho" },
+        h("div", {}, h("label", { for: "cf-desfecho" }, "Desfecho"), selDesf),
+        semCustos ? null : h("div", {}, h("label", { for: "cf-custo" }, "Custo para a empresa ", h("span", { class: "dica" }, "(R$, opcional)")), custoDesf)));
+    blocoDesf.addEventListener("submit", (ev) => { ev.preventDefault(); void salvarTudo(); });
+
+    const salvarMsg = h("p", { class: "msg-ok oculto", role: "status" });
+    if (estado.msgConf === o.protocolo) { salvarMsg.textContent = "Salvo."; mostrar(salvarMsg, true); estado.msgConf = null; }
+    const btSalvar = h("button", { type: "button", class: "salvar-conf" }, "Salvar");
+    const cent = (v) => (v == null ? null : Math.round(v * 100));
+    // Só manda o que mudou: assim um campo intocado não vira "digitado" nem refaz a conferência
+    async function salvarTudo() {
+      const erro = (t) => { salvarMsg.textContent = t; mostrar(salvarMsg, true); };
+      const corpo = {};
+      if ((confSel.value || null) !== (d.conferencia || null)) corpo.conferencia = confSel.value || null;
+      if (confObs.value !== (d.conferenciaObs || "")) corpo.conferenciaObs = confObs.value;
+      if (motivoReal.value !== (d.motivoReal || "")) corpo.motivoReal = motivoReal.value;
+      if (blocoUnid) {
+        const un = Object.fromEntries([...fora.map((u) => [u.chave, "nao_devolvida"]), ...selUnid.map((sel) => [sel.dataset.chave, sel.value || null])]);
+        if (todas.some((u) => un[u.chave] !== undefined && (un[u.chave] || null) !== (u.estado || null))) corpo.unidades = un;
+      }
+      if (d.custos) {
+        for (const [k, inp] of [["frete", iFrete], ["perda", iPerda], ["outros", iOutros], ["recuperado", iRec]]) {
+          const v = lerReais(inp.value);
+          if (Number.isNaN(v)) return erro("Valor inválido. Use, por exemplo, 49,90.");
+          if (cent(v) !== cent(typeof c[k] === "number" ? c[k] : null)) corpo[k] = v;
+        }
+      }
+      const vDesf = semCustos ? null : lerReais(custoDesf.value);
+      if (Number.isNaN(vDesf)) return erro("Custo do desfecho inválido. Use, por exemplo, 49,90.");
+      const mudouDesf = (selDesf.value || null) !== (o.desfecho || null) || (!semCustos && cent(vDesf) !== (o.custo_centavos ?? null));
+      if (!Object.keys(corpo).length && !mudouDesf) return erro("Nada mudou.");
+      btSalvar.disabled = true;
+      if (Object.keys(corpo).length) {
+        const r = await api("PATCH", `/ocorrencias/${encodeURIComponent(o.protocolo)}/devolucao`, corpo);
+        if (!r.ok) { btSalvar.disabled = false; return erro(r.json.erro || "Não foi possível salvar a conferência."); }
+      }
+      if (mudouDesf) {
+        const r = await api("PATCH", `/ocorrencias/${encodeURIComponent(o.protocolo)}/desfecho`, semCustos ? { desfecho: selDesf.value || null } : { desfecho: selDesf.value || null, custo: vDesf });
+        if (!r.ok) { btSalvar.disabled = false; return erro(r.json.erro || "Conferência salva, mas não foi possível salvar o desfecho."); }
+      }
+      estado.msgConf = o.protocolo;
+      await recarregar();
+    }
+    btSalvar.addEventListener("click", () => void salvarTudo());
+    const rodape = h("div", { class: "salvar-rodape" }, salvarMsg, btSalvar);
 
     // v1.18.0: caso aberto pelo leitor de código de barras: rola até a conferência
     const bipado = estado.bipado === o.protocolo;
@@ -783,7 +829,7 @@
     const info = h("div", { class: "faixa ml-info devolucao" },
       h("h3", {}, "Devolução"), h("dl", {}, linhas.map(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))])),
       faixaLiberar, links, msgTopo, blocoContestacao(o, recarregar));
-    return { info, conf: formConf, custos: d.custos ? formCusto : null };
+    return { info, conf: formConf, custos: d.custos ? formCusto : null, desfecho: blocoDesf, salvar: rodape };
   }
 
   function blocoContestacao(o, recarregar) {
