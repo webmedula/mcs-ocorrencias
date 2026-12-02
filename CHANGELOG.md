@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.25.0 — 2026-12-02
+
+- **Comparação das fontes de dinheiro do ML** (passo 1 para a conta oficial). `/api/admin/ml/fontes?vendas=2000...,2000...` (só gerente) baixa um arquivo com, para cada venda: o que a Central calcula hoje, o pagamento no Mercado Pago (cobranças, estornos, líquido, liberação), os reembolsos, as movimentações da conta, o faturamento por venda e o que já foi guardado do faturamento. Serve para descobrir qual fonte bate com a tela "Recebimento" do ML.
+
 ## v1.24.9 — 2026-12-02
 
 - **Correção da v1.24.8.** O cancelamento do frete de ida em venda cancelada só vale quando o pacote não chegou ao comprador (entrega não realizada). Venda entregue e devolvida por reclamação também fica "cancelada" no ML, mas lá ele cobra os dois fretes. Ex.: venda 2000015841452749 volta a dar -81,15 (ida 27,05 + etiqueta de volta 54,10), igual ao ML; a v1.24.8 dava -54,10.

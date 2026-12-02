@@ -681,6 +681,56 @@ export async function financeiroBruto(oc: any): Promise<Record<string, unknown>>
   return { versao: config.version, consultado_em: new Date().toISOString(), pedido, claim_id: claimId, respostas: out };
 }
 
+/** v1.25.0: comparação das fontes de dinheiro do ML para as vendas informadas, para achar a que bate com a tela
+ *  "Recebimento" do ML. Para cada venda: o que a Central calcula, o pagamento no Mercado Pago (cobranças e estornos),
+ *  o faturamento por venda, as movimentações da conta e o que já foi guardado do faturamento. Só leitura. */
+export async function compararFontes(vendas: string[]): Promise<Record<string, unknown>> {
+  const c = conexao();
+  if (!c) throw new MlErro(409, "Mercado Livre não conectado.");
+  const tenta = async (caminho: string) => { try { return await ml(caminho); } catch (e: any) { return { erro: e?.message, status: e?.status, corpo: e?.corpo ?? null }; } };
+  const enc = encodeURIComponent;
+  const num = (v: any) => (typeof v === "number" ? Math.round(v * 100) / 100 : null);
+  const resumoMp = (p: any) => {
+    if (!p || p.erro) return p;
+    const cobr: any[] = Array.isArray(p.charges_details) ? p.charges_details : [];
+    return {
+      status: p.status, status_detail: p.status_detail, valor: num(p.transaction_amount), reembolsado: num(p.transaction_amount_refunded),
+      frete_pago_comprador: num(p.shipping_amount ?? p.shipping_cost), liquido: num(p.transaction_details?.net_received_amount),
+      liberacao: p.money_release_date ?? null, status_liberacao: p.money_release_status ?? null,
+      tarifas: (Array.isArray(p.fee_details) ? p.fee_details : []).map((f: any) => ({ tipo: f.type, valor: num(f.amount), pagador: f.fee_payer })),
+      cobrancas: cobr.map((x: any) => ({ nome: x.name, tipo: x.type, de: x.accounts?.from, para: x.accounts?.to,
+        valor: num(x.amounts?.original), estornado: num(x.amounts?.refunded), data: x.date_created ?? null })),
+      reembolsos: (Array.isArray(p.refunds) ? p.refunds : []).map((r: any) => ({ valor: num(r.amount), data: r.date_created, motivo: r.reason ?? null })),
+    };
+  };
+  const out: Record<string, unknown> = {};
+  for (const venda of vendas.slice(0, 10)) {
+    const pedido: any = await tenta(`/orders/${enc(venda)}`);
+    const pags: any[] = Array.isArray(pedido?.payments) ? pedido.payments : [];
+    const oc = db.prepare("SELECT id, protocolo FROM ocorrencias WHERE pedido = ? AND anonimizada = 0 ORDER BY id DESC LIMIT 1").get(venda) as { id: number; protocolo: string } | undefined;
+    const conta = oc ? contaDa(oc.id) : null;
+    const fontes: Record<string, unknown> = {};
+    for (const pg of pags.slice(0, 3)) {
+      const id = enc(String(pg.id));
+      fontes[`mp_pagamento_${pg.id}`] = resumoMp(await tenta(`https://api.mercadopago.com/v1/payments/${id}`));
+      fontes[`mp_reembolsos_${pg.id}`] = await tenta(`https://api.mercadopago.com/v1/payments/${id}/refunds`);
+      fontes[`mp_movimentos_${pg.id}`] = await tenta(`/mercadopago_account/movements/search?reference_id=${id}&limit=50`);
+      fontes[`mp_movimentos_v1_${pg.id}`] = await tenta(`https://api.mercadopago.com/v1/account/movements/search?reference_id=${id}&limit=50`);
+    }
+    fontes.faturamento_por_venda = await tenta(`/billing/integration/group/ML/order/details?order_ids=${enc(venda)}`);
+    fontes.faturamento_por_venda_v2 = await tenta(`/billing/integration/group/ML/order/details?order_id=${enc(venda)}`);
+    fontes.faturamento_guardado = lancamentosDoPedido(venda, [pedido?.shipping?.id ? String(pedido.shipping.id) : null]);
+    out[venda] = {
+      caso: oc?.protocolo ?? null,
+      central: conta ? { preco: conta.preco, tarifa: conta.tarifa, envios: conta.envios, cancelamentos: conta.cancelamentos, total: conta.totalMl } : null,
+      pedido: pedido?.erro ? pedido : { status: pedido?.status, tags: pedido?.tags, total: num(pedido?.total_amount), pagamentos: pags.map((p: any) => p.id),
+        envio: pedido?.shipping?.id ?? null, mediacoes: pedido?.mediations ?? [], cancelamento: pedido?.cancel_detail ?? null },
+      fontes,
+    };
+  }
+  return { versao: config.version, consultado_em: new Date().toISOString(), vendedor: c.user_id, vendas: out };
+}
+
 // ---------- Agendamento ----------
 export function iniciarSincronizacaoML(): void {
   if (!mlConfigurado()) {
