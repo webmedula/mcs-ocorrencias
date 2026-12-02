@@ -711,7 +711,8 @@ export function contaDa(ocId: number): any | null {
   return aplicarContaPeloMl(out, c, lanc, dev ?? null, freteDevolucao, v, outrosDevolucao);
 }
 
-const DEVOLUCAO_ABERTA = new Set(["aguardando_liberacao", "liberada", "em_transito", "recebida", "em_contestacao"]);
+// v1.26.2: devolução que já chegou ao destino ("recebida", inclusive no Full) não deixa a conta provisória: só a que ainda está a caminho ou em contestação
+const DEVOLUCAO_ABERTA = new Set(["aguardando_liberacao", "liberada", "em_transito", "em_contestacao"]);
 
 /** v1.26.0: com o pagamento no Mercado Pago guardado, a conta passa a ser a do ML (contaPeloMl), sem regras deduzidas.
  *  Fica marcada como provisória enquanto o ML ainda pode mudar algo: dinheiro retido, faturamento da venda ainda não lido,

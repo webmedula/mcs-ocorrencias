@@ -89,6 +89,12 @@ describe("contaDa usa a conta do ML quando o pagamento foi lido", () => {
     expect(c.provisorioMotivos.join(" ")).toMatch(/devolução em andamento/);
   });
 
+  it("devolução já recebida (ex.: no Full), dinheiro liberado e faturamento lido: conta fechada (v1.26.2)", () => {
+    const f = FIX["2000019315862678"];
+    const id = caso("2000019315862678", { preco_centavos: 56900, liberado: 1, pagamento_mp_json: JSON.stringify(f.pagamentos), fat_venda_em: "2026-12-02 10:00:00" }, { status: "recebida" });
+    expect(contaDa(id)).toMatchObject({ oficial: true, provisorio: false });
+  });
+
   it("sem faturamento da venda ainda: etiqueta digitada pela equipe entra e a conta fica provisória", () => {
     const f = FIX["2000019315862678"];
     const id = caso("9990001", { preco_centavos: 56900, liberado: 1, pagamento_mp_json: JSON.stringify(f.pagamentos) }, { status: "conferida", frete_centavos: 5410 });
