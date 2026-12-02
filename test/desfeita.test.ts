@@ -107,6 +107,12 @@ describe("conta da venda igual ao Recebimento do ML (só dados reais)", () => {
       cancelamentos: -40.3, totalMl: 0 });
   });
 
+  it("venda cancelada com reembolso total: o frete de ida também é cancelado (venda 2000019473474248, v1.24.8)", () => {
+    const id = caso({ preco_centavos: 2228, tarifa_centavos: 256, frete_ida_centavos: 685, reembolso_centavos: 2228, liquido_centavos: 1972,
+      pagamento_status: "refunded", pedido_status: "cancelled", estorno_tarifa_pag_centavos: 256, estorno_envio_pag_centavos: 0 }, { status: "recebida" });
+    expect(contaDa(id)).toMatchObject({ tarifaCancelada: 2.56, envioCancelado: 6.85, envioCanceladoOrigem: "venda_cancelada", cancelamentos: -12.87, totalMl: 0 });
+  });
+
   it("venda normal continua como antes", () => {
     const id = caso({ preco_centavos: 10000, tarifa_centavos: 1000, frete_ida_centavos: 500, custo_produto_centavos: 3000, custo_origem: "tiny" });
     const c = contaDa(id);

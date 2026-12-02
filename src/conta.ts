@@ -470,9 +470,15 @@ export function contaDa(ocId: number): any | null {
   const envioPagMcs = c.frete_ida_centavos != null
     ? Math.min(c.estorno_envio_pag_centavos ?? 0, c.frete_ida_centavos + freteCompradorDevolvido)
     : c.estorno_envio_pag_centavos ?? 0;
-  const envioCancelado = temMp ? Math.max(envioFat, envioPagMcs) : envioFat;
+  // v1.24.8: venda cancelada (pedido "cancelled") com reembolso total: o ML desfaz a venda inteira e cancela também o frete
+  // de ida, mesmo quando ele não saiu do pagamento e o estorno ainda não aparece no faturamento (ex.: venda
+  // 2000019473474248, cancelada pelo ML: total 0,00 no ML; a Central dava -6,85).
+  const vendaCancelada = c.pedido_status === "cancelled" && reembolsoTotal;
+  const envioPelaVenda = vendaCancelada ? c.frete_ida_centavos ?? 0 : 0;
+  const envioCancelado = Math.max(temMp ? Math.max(envioFat, envioPagMcs) : envioFat, envioPelaVenda);
   const tarifasCanceladas = tarifaPag > tarifaFat && !cobreTarifa ? tarifaPag : 0;
-  const envioOrigem = temMp && envioPagMcs > envioFat ? "pagamento" : "faturamento";
+  const envioOrigem = envioPelaVenda > Math.max(envioFat, temMp ? envioPagMcs : 0) ? "venda_cancelada"
+    : temMp && envioPagMcs > envioFat ? "pagamento" : "faturamento";
   const origemTarifas = tarifaPag > tarifaFat ? "pagamento" : "faturamento";
   const creditosFat = lanc.some((l) => l.categoria === "credito") ? -soma("credito") : 0; // crédito guardado negativo
   // Outros créditos (coberturas, bonificações): os do faturamento ou o "recuperado com o ML" digitado na devolução (o maior)

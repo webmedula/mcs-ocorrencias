@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.24.8 — 2026-12-02
+
+- **Venda cancelada zera a conta, como no ML.** Quando o pedido é cancelado e o comprador recebe o reembolso total, o ML desfaz a venda inteira e cancela também o frete de ida, mesmo quando ele não saiu do pagamento e o estorno ainda não aparece no faturamento. A Central agora conta esse cancelamento do frete (linha "Cancelamento da tarifa de envio", com a nota "venda cancelada"). Ex.: venda 2000019473474248 passa de -6,85 para 0,00. Vale para os casos antigos (a conta é calculada na hora).
+
 ## v1.24.7 — 2026-12-02
 
 - **Campo do Ref. ID com largura certa.** O campo ao lado de "Ligar à venda" ficava espremido (o botão ocupava a linha toda).
