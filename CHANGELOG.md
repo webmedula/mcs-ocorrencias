@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.24.6 — 2026-12-02
+
+- **Ligar a etiqueta pelo Ref. ID.** A etiqueta de volta imprime "Ref. ID", que é o envio de ida da venda (ex.: etiqueta 48608227567, Ref. ID 48490674819). Quando o bipe não acha, o campo abaixo aceita esse Ref. ID (ou o número da venda) e liga a etiqueta ao caso certo, sem procurar na lista. A mensagem explica onde fica o Ref. ID.
+- A lista de devoluções sem etiqueta de volta deixou de cortar em 80 (o caso MCS-20261201-T4DQPT ficava de fora).
+
 ## v1.24.5 — 2026-12-01
 
 - **Lista do bipe mais fácil de usar.** Quando a etiqueta não é achada, a lista vem com as mais prováveis no alto (entrega não realizada que o ML já deu como devolvida ao vendedor, depois as que estão voltando, depois as já recebidas), a mais recente primeiro. Cada linha mostra o produto em destaque, o comprador, a venda, a situação da volta e a data. Tem um campo para filtrar por comprador, produto ou venda, e a lista rola dentro de uma caixa. O campo do número da venda fica no alto.

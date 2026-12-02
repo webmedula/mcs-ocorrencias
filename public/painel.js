@@ -1278,7 +1278,7 @@
       $("#bp-msg").replaceChildren(h("p", { class: "aviso" }, `Etiqueta ${codigo} ligada ao caso ${r.json.itens[0].protocolo} e marcada como recebida.`));
       abrirBipado(r.json.itens[0].protocolo);
     };
-    const venda = h("input", { type: "text", inputmode: "numeric", placeholder: "Número da venda (2000…)" });
+    const venda = h("input", { type: "text", inputmode: "numeric", placeholder: "Ref. ID da etiqueta ou número da venda (2000…)" });
     const btVenda = h("button", { type: "button", class: "sec" }, "Ligar à venda");
     btVenda.addEventListener("click", () => { const v = venda.value.replace(/\D/g, ""); if (v) vincular({ pedido: v }); });
     venda.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); btVenda.click(); } });
@@ -1306,8 +1306,8 @@
     });
     return h("div", { class: "bp-opcoes" },
       h("p", { class: "aviso" }, candidatos.length
-        ? `É uma destas ${candidatos.length} devoluções sem etiqueta de volta? As mais prováveis estão no alto. Clique nela para ligar a etiqueta, ou digite o número da venda:`
-        : "Digite o número da venda deste pacote para ligar a etiqueta:"),
+        ? `Mais fácil: digite abaixo o "Ref. ID" impresso na etiqueta (perto do endereço do remetente, no alto) ou o número da venda. Ou procure na lista das ${candidatos.length} devoluções sem etiqueta de volta:`
+        : 'Digite o "Ref. ID" impresso na etiqueta (perto do endereço do remetente, no alto) ou o número da venda:'),
       h("div", { class: "bp-venda" }, venda, btVenda), saida,
       ...(candidatos.length ? [filtro, vazio, h("div", { class: "bp-lista" }, linhas)] : []));
   }

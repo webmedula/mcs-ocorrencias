@@ -645,7 +645,7 @@ function candidatosDoBipe() {
          WHEN d.origem = 'entrega' AND d.status <> 'recebida' AND d.ml_subtype LIKE '%return%' THEN 1
          WHEN d.origem = 'entrega' AND d.status <> 'recebida' THEN 2
          WHEN d.origem = 'entrega' THEN 3 ELSE 4 END,
-       COALESCE(d.aberta_em, o.criado_em) DESC LIMIT 80`,
+       COALESCE(d.aberta_em, o.criado_em) DESC LIMIT 400`,
   ).all() as any[]).map(({ produto_json, ...r }) => {
     const p = produtosDe(produto_json)[0];
     return { ...r, produto: p ? { foto: p.foto, titulo: p.titulo } : null };
@@ -659,12 +659,15 @@ admin.post("/bipar/vincular", async (req, res) => {
   const protocolo = String(req.body?.protocolo ?? "").trim().toUpperCase().slice(0, 20);
   const pedido = String(req.body?.pedido ?? "").replace(/\D/g, "").slice(0, 20);
   if (!codigo) return res.status(400).json({ erro: "Bipe a etiqueta antes de vincular." });
-  if (!protocolo && !pedido) return res.status(400).json({ erro: "Escolha o caso ou digite o número da venda." });
+  if (!protocolo && !pedido) return res.status(400).json({ erro: "Escolha o caso ou digite o número da venda ou o Ref. ID da etiqueta." });
   const achar = () => db.prepare(
     `SELECT o.id, o.protocolo, o.nome, o.pedido, o.origem, o.status, d.status AS devolucao, d.conferencia, o.produto_json, d.codigo_volta
      FROM ocorrencias o JOIN devolucoes d ON d.ocorrencia_id = o.id
-     WHERE o.anonimizada = 0 AND (${protocolo ? "UPPER(o.protocolo) = ?" : "o.pedido = ?"}) ORDER BY o.criado_em DESC LIMIT 1`,
-  ).get(protocolo || pedido) as any;
+     WHERE o.anonimizada = 0 AND (${protocolo ? "UPPER(o.protocolo) = ?"
+       // v1.24.6: também pelo Ref. ID impresso na etiqueta de volta (é o envio de ida da venda)
+       : "o.pedido = ? OR d.envio_id = ? OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id = ?)"})
+     ORDER BY o.criado_em DESC LIMIT 1`,
+  ).get(...(protocolo ? [protocolo] : [pedido, pedido, pedido])) as any;
   let r = achar();
   let aviso: string | null = null;
   if (!r && pedido) {
@@ -674,7 +677,7 @@ admin.post("/bipar/vincular", async (req, res) => {
       if (imp.id) r = achar();
     } catch (e: any) { aviso = `Não consegui consultar o Mercado Livre: ${String(e?.message ?? e).slice(0, 150)}`; }
   }
-  if (!r) return res.status(404).json({ erro: aviso ?? "Não achei devolução para esta venda." });
+  if (!r) return res.status(404).json({ erro: aviso ?? "Não achei devolução para esta venda ou Ref. ID." });
   if (!r.codigo_volta) {
     db.prepare("UPDATE devolucoes SET codigo_volta = ? WHERE ocorrencia_id = ?").run(codigo, r.id);
     db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
