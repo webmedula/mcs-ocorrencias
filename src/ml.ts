@@ -592,7 +592,11 @@ export async function procurarNoTinyAgora(oc: { id: number; pedido: string }): P
     } catch (e: any) { console.error(`[tiny] pedido ${oc.pedido} no ML: ${e?.message}`); }
   }
   const { resultado: t, tentativas } = await buscarPedidoMlDetalhado(oc.pedido, carrinho, envio);
-  if (t.status === "encontrado") db.prepare("UPDATE ocorrencias SET tiny_status = 'encontrado', tiny_json = ?, atualizado_em = datetime('now') WHERE id = ?").run(JSON.stringify(t.pedido), oc.id);
+  if (t.status === "encontrado") {
+    db.prepare("UPDATE ocorrencias SET tiny_status = 'encontrado', tiny_json = ?, atualizado_em = datetime('now') WHERE id = ?").run(JSON.stringify(t.pedido), oc.id);
+    // v1.27.2: já traz os itens do pedido (e o custo) do Tiny; antes esperava a rotina diária do custo
+    await atualizarCustoTiny(oc.id);
+  }
   return { status: t.status, tentativas, ...(t.status === "encontrado" ? { pedido: t.pedido } : t.status === "erro" ? { erro: t.detalhe } : {}) };
 }
 

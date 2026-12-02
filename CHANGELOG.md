@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.27.2 — 2026-12-02
+
+- **"Procurar de novo no Tiny" já traz os itens do pedido.** Ao achar o pedido, a Central lê na hora os itens e o custo no Tiny (antes só a rotina diária do custo fazia isso, e o caso ficava sem a lista "No Tiny", como MCS-20261126-RP67Y6).
+
 ## v1.27.1 — 2026-12-02
 
 - **"Procurar de novo no Tiny".** A faixa "Pedido não encontrado no Tiny" dos casos do ML ganha um botão que procura o pedido agora pela venda, pelo carrinho e por "S" + envio (lendo o pedido no ML quando o carrinho ou o envio ainda não estão guardados). Achou: o caso passa a "encontrado". Não achou: mostra por quais números procurou, para conferir com o Tiny. Antes a faixa só mudava se o custo fosse buscado e achado.
