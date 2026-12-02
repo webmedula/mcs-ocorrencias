@@ -1,4 +1,4 @@
-import { CONFERENCIAS, ESTADOS_UNIDADE, STATUS_DEVOLUCAO, UNIDADE_COM_PERDA, config, type Conferencia, type EstadoUnidade, type StatusDevolucao } from "./config.js";
+import { CONFERENCIAS, DESFECHOS, ESTADOS_UNIDADE, STATUS_DEVOLUCAO, UNIDADE_COM_PERDA, config, type Conferencia, type EstadoUnidade, type StatusDevolucao } from "./config.js";
 import { db } from "./db.js";
 import { MlErro, ml } from "./ml-api.js";
 import { esc } from "./notify.js";
@@ -520,7 +520,7 @@ export async function contestarDevolucao(
 }
 
 // ---------- Lista da aba Devoluções ----------
-export function listarDevolucoes(filtro: { status?: string; q?: string; pagina: number; porPagina: number; filaDe?: number | null; vista?: string }) {
+export function listarDevolucoes(filtro: { status?: string; desfecho?: string; q?: string; pagina: number; porPagina: number; filaDe?: number | null; vista?: string }) {
   const where: string[] = [];
   const args: (string | number)[] = [];
   // v1.22.0: como a lista de ocorrências, "Para tratar" (padrão) ou "Acompanhando no ML"; a busca acha tudo
@@ -528,6 +528,9 @@ export function listarDevolucoes(filtro: { status?: string; q?: string; pagina: 
   const PT = paraTratarSql("o.");
   if (usaVista) where.push(filtro.vista === "acompanhando" ? `NOT ${PT}` : PT);
   if (filtro.status && filtro.status in STATUS_DEVOLUCAO) { where.push("d.status = ?"); args.push(filtro.status); }
+  // v1.28.1: cartões do topo por desfecho do caso ("nenhum" = ainda sem desfecho)
+  if (filtro.desfecho === "nenhum") where.push("o.desfecho IS NULL");
+  else if (filtro.desfecho && Object.hasOwn(DESFECHOS, filtro.desfecho)) { where.push("o.desfecho = ?"); args.push(filtro.desfecho); }
   const q = (filtro.q ?? "").trim().slice(0, 80);
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, (c) => "\\" + c)}%`;
@@ -562,9 +565,11 @@ export function listarDevolucoes(filtro: { status?: string; q?: string; pagina: 
   // Contadores: a fila do Atendimento, ou só "Para tratar" (v1.22.0)
   const fila = filtro.filaDe != null ? "WHERE o.responsavel_id = ?" : `WHERE ${PT}`;
   for (const r of db.prepare(`SELECT d.status, COUNT(*) n FROM devolucoes d JOIN ocorrencias o ON o.id = d.ocorrencia_id ${fila} GROUP BY d.status`).all(...(filtro.filaDe != null ? [filtro.filaDe] : [])) as { status: string; n: number }[]) contagem[r.status] = r.n;
+  const porDesfecho: Record<string, number> = { nenhum: 0 };
+  for (const r of db.prepare(`SELECT COALESCE(o.desfecho, 'nenhum') d, COUNT(*) n FROM devolucoes d JOIN ocorrencias o ON o.id = d.ocorrencia_id ${fila} GROUP BY 1`).all(...(filtro.filaDe != null ? [filtro.filaDe] : [])) as { d: string; n: number }[]) porDesfecho[r.d] = r.n;
   const ABERTA = "d.status NOT IN ('encerrada','cancelada')";
   const conta = (sql: string) => (db.prepare(`SELECT COUNT(*) n FROM devolucoes d JOIN ocorrencias o ON o.id = d.ocorrencia_id WHERE ${ABERTA} AND ${sql}`).get() as { n: number }).n;
   const paraTratar = filtro.filaDe != null ? 0 : conta(PT);
   const acompanhando = filtro.filaDe != null ? 0 : conta(`NOT ${PT}`);
-  return { itens, total, pagina: filtro.pagina, porPagina: filtro.porPagina, contagem, paraTratar, acompanhando, status: STATUS_DEVOLUCAO };
+  return { itens, total, pagina: filtro.pagina, porPagina: filtro.porPagina, contagem, porDesfecho, paraTratar, acompanhando, status: STATUS_DEVOLUCAO, desfechos: DESFECHOS };
 }

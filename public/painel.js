@@ -21,7 +21,7 @@
   ];
   const DINHEIRO = { retained: "Retido pelo Mercado Livre", refunded: "Reembolsado ao comprador", available: "Liberado para você" };
 
-  const estado = { eu: null, meta: null, filtro: { q: "", canal: "", status: "", origem: "", responsavel: "", pendencia: "", desfecho: "", vista: "tratar", pagina: 1 }, aberto: null, aba: "ocorrencias", msgResp: "", devFiltro: { q: "", status: "", vista: "tratar", pagina: 1 }, devMeta: null };
+  const estado = { eu: null, meta: null, filtro: { q: "", canal: "", status: "", origem: "", responsavel: "", pendencia: "", vista: "tratar", pagina: 1 }, aberto: null, aba: "ocorrencias", msgResp: "", devFiltro: { q: "", status: "", desfecho: "", vista: "tratar", pagina: 1 }, devMeta: null };
 
   // ---------- utilidades ----------
   function h(tag, attrs, ...filhos) {
@@ -112,13 +112,13 @@
   // ---------- ocorrências ----------
   async function carregarLista() {
     const f = estado.filtro;
-    const q = new URLSearchParams({ q: f.q, canal: f.canal, status: f.status, origem: f.origem, responsavel: f.responsavel, pendencia: f.pendencia, desfecho: f.desfecho, vista: f.vista || "tratar", pagina: String(f.pagina) });
+    const q = new URLSearchParams({ q: f.q, canal: f.canal, status: f.status, origem: f.origem, responsavel: f.responsavel, pendencia: f.pendencia, vista: f.vista || "tratar", pagina: String(f.pagina) });
     const r = await api("GET", "/ocorrencias?" + q);
     if (!r.ok) return;
     const d = r.json;
     if (!estado.meta) montarFiltros(d);
     estado.meta = d;
-    renderKpis(d.porDesfecho || {});
+    renderKpis(d.contagem);
     renderVistas(d);
     const corpo = $("#linhas");
     corpo.replaceChildren();
@@ -197,7 +197,7 @@
     }));
   }
 
-  function renderKpis(porDesfecho) {
+  function renderKpis(contagem) {
     const box = $("#kpis");
     box.replaceChildren();
     const pend = estado.meta?.pendencias ?? 0;
@@ -207,16 +207,13 @@
       b.addEventListener("click", () => { estado.filtro.pendencia = estado.filtro.pendencia === "aguardando" ? "" : "aguardando"; estado.filtro.pagina = 1; $("#f-pendencia").value = estado.filtro.pendencia; carregarLista(); });
       box.append(b);
     }
-    // v1.28.0: um cartão por desfecho (os do Mercado Livre sempre; os outros quando têm casos)
-    const nomes = { nenhum: "Sem desfecho", ...(estado.meta?.desfechos || {}) };
-    const chaves = ["nenhum", ...DESFECHOS_ML, ...Object.keys(nomes).filter((k) => k !== "nenhum" && !DESFECHOS_ML.includes(k) && ((porDesfecho[k] ?? 0) > 0 || estado.filtro.desfecho === k))];
-    for (const k of chaves) {
-      const sel = estado.filtro.desfecho === k;
-      const b = h("button", { type: "button", class: `kpi des-${k}${sel ? " sel" : ""}`, "aria-pressed": String(sel) },
-        nomes[k] || k, h("b", {}, String(porDesfecho[k] ?? 0)));
+    for (const k of ["nova", "em_analise", "aguardando_cliente", "resolvida"]) {
+      const b = h("button", { type: "button", class: `kpi ${k}${estado.filtro.status === k ? " sel" : ""}`, "aria-pressed": String(estado.filtro.status === k) },
+        STATUS_INT[k], h("b", {}, String(contagem[k] ?? 0)));
       b.addEventListener("click", () => {
-        estado.filtro.desfecho = sel ? "" : k;
+        estado.filtro.status = estado.filtro.status === k ? "" : k;
         estado.filtro.pagina = 1;
+        $("#f-status").value = estado.filtro.status;
         carregarLista();
       });
       box.append(b);
@@ -634,7 +631,7 @@
 
   async function carregarDevolucoes() {
     const f = estado.devFiltro;
-    const r = await api("GET", "/devolucoes?" + new URLSearchParams({ q: f.q, status: f.status, vista: f.vista || "tratar", pagina: String(f.pagina) }));
+    const r = await api("GET", "/devolucoes?" + new URLSearchParams({ q: f.q, status: f.status, desfecho: f.desfecho || "", vista: f.vista || "tratar", pagina: String(f.pagina) }));
     if (!r.ok) return;
     const d = r.json;
     if (!estado.devMeta) {
@@ -644,9 +641,14 @@
     renderVistas(d, $("#dv-vistas"), f, carregarDevolucoes);
     const kp = $("#dv-kpis");
     kp.replaceChildren();
-    for (const k of ["aguardando_liberacao", "em_transito", "recebida", "em_contestacao", "nao_entregue"]) {
-      const b = h("button", { type: "button", class: `kpi dev-${k}${f.status === k ? " sel" : ""}`, "aria-pressed": String(f.status === k) }, d.status[k], h("b", {}, String(d.contagem[k] ?? 0)));
-      b.addEventListener("click", () => { f.status = f.status === k ? "" : k; f.pagina = 1; $("#dv-status").value = f.status; carregarDevolucoes(); });
+    // v1.28.1: um cartão por desfecho (Sem desfecho e os do Mercado Livre sempre; os outros quando têm casos)
+    const pd = d.porDesfecho || {};
+    const nomes = { nenhum: "Sem desfecho", ...(d.desfechos || {}) };
+    const chaves = ["nenhum", ...DESFECHOS_ML, ...Object.keys(nomes).filter((k) => k !== "nenhum" && !DESFECHOS_ML.includes(k) && ((pd[k] ?? 0) > 0 || f.desfecho === k))];
+    for (const k of chaves) {
+      const sel = f.desfecho === k;
+      const b = h("button", { type: "button", class: `kpi des-${k}${sel ? " sel" : ""}`, "aria-pressed": String(sel) }, nomes[k] || k, h("b", {}, String(pd[k] ?? 0)));
+      b.addEventListener("click", () => { f.desfecho = sel ? "" : k; f.pagina = 1; carregarDevolucoes(); });
       kp.append(b);
     }
     const corpo = $("#dv-linhas");
