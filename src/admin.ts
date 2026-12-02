@@ -18,7 +18,7 @@ import QRCode from "qrcode";
 import { registrar, checarFalhas, checarLoginNovo } from "./registro.js";
 import { anonimizar, excluir, exportarDados } from "./lgpd.js";
 import { fazerBackup, listarBackups, pastaBackups } from "./rotinas.js";
-import { MlErro, atualizarContaAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, ligarEtiquetasDeVolta, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
+import { MlErro, atualizarContaAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, ligarEtiquetasDeVolta, compararFontes, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
 import multer from "multer";
 import {
   MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, listarDevolucoes,
@@ -686,6 +686,18 @@ admin.post("/bipar/vincular", async (req, res) => {
   }
   const { codigo_volta: _c, ...linha } = r;
   res.json({ codigos: [codigo], itens: [itemDoBipe(linha, req)], aviso: null, novo: false, candidatos: [] });
+});
+
+// v1.25.0: compara as fontes de dinheiro do ML para as vendas informadas (?vendas=2000...,2000...), só gerente.
+// Baixa um arquivo JSON para mandar na conversa.
+admin.get("/ml/fontes", soGerente, async (req, res) => {
+  const vendas = String(req.query.vendas ?? "").split(/[^0-9]+/).filter((v) => /^\d{10,20}$/.test(v));
+  if (!vendas.length) return res.status(400).json({ erro: "Informe as vendas: /api/admin/ml/fontes?vendas=2000...,2000..." });
+  try {
+    const r = await compararFontes(vendas);
+    res.setHeader("Content-Disposition", `attachment; filename="fontes-ml-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.type("application/json").send(JSON.stringify(r, null, 2));
+  } catch (e) { erroDev(res, e); }
 });
 
 // v1.23.4: diagnóstico de um código bipado (o que o ML devolve), só gerente

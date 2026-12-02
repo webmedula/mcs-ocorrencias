@@ -3,7 +3,7 @@ import { db } from "../src/db.js";
 import { contaDa, estornosDoPagamento, gravarLancamentos, situacaoDaVenda } from "../src/conta.js";
 
 let n = 0;
-function caso(conta: Record<string, unknown>, devolucao?: { status: string; conferencia?: string | null }) {
+function caso(conta: Record<string, unknown>, devolucao?: { status: string; conferencia?: string | null; origem?: string }) {
   const p = `MCS-DESF-${++n}`;
   const id = Number(db.prepare(
     `INSERT INTO ocorrencias (protocolo, canal, pedido, tipo, descricao, nome, email, origem, ml_claim_id)
@@ -11,7 +11,10 @@ function caso(conta: Record<string, unknown>, devolucao?: { status: string; conf
   ).run(p, `3000${n}`, `DF${n}`).lastInsertRowid);
   const cols = Object.keys(conta);
   db.prepare(`INSERT INTO conta_venda (ocorrencia_id, ${cols.join(", ")}) VALUES (?, ${cols.map(() => "?").join(", ")})`).run(id, ...Object.values(conta));
-  if (devolucao) db.prepare("INSERT INTO devolucoes (ocorrencia_id, status, conferencia) VALUES (?,?,?)").run(id, devolucao.status, devolucao.conferencia ?? null);
+  if (devolucao) {
+    db.prepare("INSERT INTO devolucoes (ocorrencia_id, status, conferencia) VALUES (?,?,?)").run(id, devolucao.status, devolucao.conferencia ?? null);
+    if (devolucao.origem) db.prepare("UPDATE devolucoes SET origem = ? WHERE ocorrencia_id = ?").run(devolucao.origem, id);
+  }
   return id;
 }
 
@@ -109,8 +112,15 @@ describe("conta da venda igual ao Recebimento do ML (só dados reais)", () => {
 
   it("venda cancelada com reembolso total: o frete de ida também é cancelado (venda 2000019473474248, v1.24.8)", () => {
     const id = caso({ preco_centavos: 2228, tarifa_centavos: 256, frete_ida_centavos: 685, reembolso_centavos: 2228, liquido_centavos: 1972,
-      pagamento_status: "refunded", pedido_status: "cancelled", estorno_tarifa_pag_centavos: 256, estorno_envio_pag_centavos: 0 }, { status: "recebida" });
+      pagamento_status: "refunded", pedido_status: "cancelled", estorno_tarifa_pag_centavos: 256, estorno_envio_pag_centavos: 0 }, { status: "recebida", origem: "entrega" });
     expect(contaDa(id)).toMatchObject({ tarifaCancelada: 2.56, envioCancelado: 6.85, envioCanceladoOrigem: "venda_cancelada", cancelamentos: -12.87, totalMl: 0 });
+  });
+
+  it("venda entregue e devolvida por reclamação, cancelada: o ML cobra os dois fretes (venda 2000015841452749, v1.24.9)", () => {
+    const id = caso({ preco_centavos: 56900, tarifa_centavos: 5913, frete_ida_centavos: 2705, etiqueta_prevista_centavos: 5410, reembolso_centavos: 56900,
+      liquido_centavos: 48282, pagamento_status: "refunded", pedido_status: "cancelled", estorno_tarifa_pag_centavos: 5913, estorno_envio_pag_centavos: 0 },
+      { status: "encerrada" });
+    expect(contaDa(id)).toMatchObject({ envioCancelado: null, cancelamentos: -509.87, totalMl: -81.15 });
   });
 
   it("venda normal continua como antes", () => {
