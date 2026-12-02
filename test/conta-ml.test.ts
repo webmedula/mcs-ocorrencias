@@ -95,6 +95,13 @@ describe("contaDa usa a conta do ML quando o pagamento foi lido", () => {
     expect(contaDa(id)).toMatchObject({ oficial: true, provisorio: false });
   });
 
+  it("reembolso coberto pelo ML (Full, produto descartado): 100,22 como no ML, sem cancelamento do produto (v1.26.2)", () => {
+    const f = FIX["2000019248630402"];
+    gravarLancamentos(f.faturamento, "venda");
+    const id = caso("2000019248630402", { preco_centavos: 13599, pagamento_status: "refunded", liberado: 1, pagamento_mp_json: JSON.stringify(f.pagamentos), fat_venda_em: "2026-12-02 10:00:00" }, { status: "recebida" });
+    expect(contaDa(id)).toMatchObject({ oficial: true, provisorio: false, totalMl: 100.22, cancelProduto: null, reembolsoCobertoMl: 135.99, etiqueta: 38.9, envioCancelado: 38.9 });
+  });
+
   it("sem faturamento da venda ainda: etiqueta digitada pela equipe entra e a conta fica provisória", () => {
     const f = FIX["2000019315862678"];
     const id = caso("9990001", { preco_centavos: 56900, liberado: 1, pagamento_mp_json: JSON.stringify(f.pagamentos) }, { status: "conferida", frete_centavos: 5410 });

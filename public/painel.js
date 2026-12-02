@@ -871,6 +871,7 @@
       ]),
       grupo(`Cancelamentos${c.cancelamentos != null ? " " + sinal(c.cancelamentos) : ""}`, [
         ["Cancelamento do produto", c.cancelProduto ? -c.cancelProduto : null, " (devolvido ao comprador)"],
+        ["Reembolso ao comprador pago pelo ML", c.reembolsoCobertoMl ? { info: c.reembolsoCobertoMl } : null, " (coberto pelo Mercado Livre: não sai da MCS)"],
         ["Cancelamento do pagamento do frete", c.freteCompradorDevolvido ? -c.freteCompradorDevolvido : null, " (frete pago pelo comprador, devolvido a ele)"],
         ["Cancelamento da tarifa de venda", c.tarifaCancelada, origemTxt(c.tarifaCanceladaOrigem)],
         ["Cancelamento da tarifa de envio", c.envioCancelado, origemTxt(c.envioCanceladoOrigem)],

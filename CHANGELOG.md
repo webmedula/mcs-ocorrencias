@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.26.2 — 2026-12-02
+
+- **Reembolso pago pelo ML não sai da conta da MCS.** Quando o Mercado Livre reembolsa o comprador com dinheiro dele (Compra Garantida; no Mercado Pago o pagamento vem como `bpp_covered`), o reembolso não entra mais como "Cancelamento do produto". A conta mostra a linha "Reembolso ao comprador pago pelo ML", fora do total. Ex.: venda 2000015779280939 (Full, produto descartado): a Central dava -35,77; agora dá 100,22, igual ao ML.
+- **Devolução já recebida não deixa a conta provisória.** Só a devolução ainda a caminho ou em contestação mantém o aviso "Provisório até o ML fechar a venda" (antes "Recebida, a conferir" também mantinha, e no Full ela nunca é conferida).
+- As contas guardadas ganham o detalhe do pagamento na próxima releitura (automática, ou pelo botão "Atualizar do Mercado Livre").
+
 ## v1.26.1 — 2026-12-02
 
 - **Busca pelo número do carrinho.** Quando a compra é de carrinho, a tela do ML mostra o número do carrinho (ex.: #2000016167264129) e não o da venda (2000019675193686). A Central passa a guardar o número do carrinho na conta da venda e acha o caso por ele na busca de ocorrências, na de devoluções, no bipe, no "Ligar à venda" e no filtro da lista de etiquetas. Os casos antigos ganham o número do carrinho na próxima releitura da conta (automática, ou pelo botão "Atualizar do Mercado Livre").

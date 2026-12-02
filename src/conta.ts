@@ -111,6 +111,8 @@ export interface CobrancaMp { nome: string; tipo: string; de: string; valor: num
 /** Resumo do pagamento no Mercado Pago, em centavos, guardado na conta da venda. */
 export interface PagamentoMp {
   id: string; status: string | null; valor: number | null; freteComprador: number; reembolsado: number;
+  /** v1.26.2: "bpp_covered" = o ML pagou o reembolso ao comprador (Compra Garantida); a MCS não perde o valor */
+  statusDetail?: string | null;
   liberado: boolean | null; liberacao: string | null; cobrancas: CobrancaMp[];
 }
 
@@ -119,7 +121,7 @@ export function resumoPagamentoMp(p: any): PagamentoMp | null {
   const c = (v: unknown) => cent(v) ?? 0;
   const cd: any[] = Array.isArray(p.charges_details) ? p.charges_details : [];
   return {
-    id: String(p.id), status: p.status ?? null, valor: cent(p.transaction_amount),
+    id: String(p.id), status: p.status ?? null, statusDetail: p.status_detail ?? null, valor: cent(p.transaction_amount),
     freteComprador: c(p.shipping_amount ?? p.shipping_cost), reembolsado: c(p.transaction_amount_refunded),
     liberado: p.money_release_status ? p.money_release_status === "released" : null, liberacao: sqlData(p.money_release_date),
     cobrancas: cd.map((x) => ({
@@ -157,7 +159,7 @@ export interface LinhaFat { detail_id: string; tipo: string; subtipo: string | n
 export interface ContaMl {
   preco: number; tarifa: number; envio: number; etiqueta: number | null; outrasCobrancas: number;
   produtoDevolvido: number; freteCompradorDevolvido: number; tarifaCancelada: number; envioCancelado: number;
-  cancelamentos: number; total: number; outrosCreditos: number;
+  cancelamentos: number; total: number; outrosCreditos: number; reembolsoCoberto: number;
   liberado: boolean | null; liberacao: string | null; status: string | null;
 }
 
@@ -166,10 +168,15 @@ export interface ContaMl {
  *  valor, ou marcada como descontada do pagamento) não conta de novo, e o cancelamento dela também não (o estorno no
  *  pagamento já mostra). Crédito do faturamento sem cobrança correspondente vai para "outros créditos". Centavos. */
 export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
+  let reembolsoCoberto = 0;
   let preco = 0, tarifa = 0, envioPag = 0, tarifaEst = 0, envioEst = 0, freteComp = 0, reemb = 0, outras = 0, outrasEst = 0;
   const naPag: { tipo: Tipo; valor: number; usado: boolean }[] = [];
   for (const p of pags) {
-    preco += p.valor ?? 0; freteComp += p.freteComprador; reemb += p.reembolsado;
+    // v1.26.2: reembolso coberto pelo ML (status_detail "bpp_covered"): o comprador recebe do ML, não sai da venda
+    // (ex.: venda 2000015779280939, produto descartado no Full: total 100,22 no ML)
+    const coberto = /covered/i.test(String(p.statusDetail ?? ""));
+    if (coberto) reembolsoCoberto += p.reembolsado;
+    preco += p.valor ?? 0; freteComp += p.freteComprador; reemb += coberto ? 0 : p.reembolsado;
     for (const ch of p.cobrancas) {
       const k = tipoCobranca(ch);
       if (!k) continue;
@@ -227,7 +234,7 @@ export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
   const lib = pags.map((p) => p.liberado);
   return {
     preco, tarifa: tarifaTotal, envio: envioTotal, etiqueta: [...extras.values()].some((e) => e.tipo === "etiqueta") ? etiquetaFat : null, outrasCobrancas: outrasTotal,
-    produtoDevolvido, freteCompradorDevolvido, tarifaCancelada, envioCancelado, cancelamentos, total, outrosCreditos,
+    produtoDevolvido, freteCompradorDevolvido, tarifaCancelada, envioCancelado, cancelamentos, total, outrosCreditos, reembolsoCoberto,
     liberado: lib.length ? (lib.every((x) => x === true) ? true : lib.some((x) => x === false) ? false : null) : null,
     liberacao: pags.map((p) => p.liberacao).filter(Boolean).sort().pop() ?? null,
     status: pags[0]?.status ?? null,
@@ -753,6 +760,7 @@ function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string
     creditos: reais(k.tarifaCancelada + k.envioCancelado + outrosCreditos),
     outrosCreditos: reais(outrosCreditos), outrosCreditosOrigem: k.outrosCreditos >= (dev?.recuperado_centavos ?? 0) ? "faturamento" : "devolucao",
     reembolso: reais(k.produtoDevolvido + k.freteCompradorDevolvido),
+    reembolsoCobertoMl: k.reembolsoCoberto ? reais(k.reembolsoCoberto) : null,
     totalMl: reais(totalMl), resultado: reais(resultado),
     pagamentoStatus: k.status ?? out.pagamentoStatus,
     liberado: k.liberado ?? out.liberado, liberacaoEm: k.liberacao ?? out.liberacaoEm,
