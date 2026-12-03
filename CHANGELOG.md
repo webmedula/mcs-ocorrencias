@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.28.2 — 2026-12-03
+
+- **Menu lateral com todos os sistemas da MCS.** O painel ganha, do lado esquerdo, o mesmo menu dos outros sistemas (Análise de Mercado, Bot de perguntas, Pedidos & NF, Backup...). As abas do painel (Ocorrências, Devoluções, Equipe, Números, Minha conta) aparecem embaixo de "Ocorrências", respeitando o perfil (Atendimento não vê Números). O logo vai para o menu; "Sair" continua no topo. Arquivos comuns: `public/mcs-menu.js` e `public/mcs-tema.css`. Nada muda no funcionamento.
+
 ## v1.28.1 — 2026-12-02
 
 - **Os cartões por desfecho vão para a aba Devoluções.** Correção da v1.28.0: os cartões do topo da aba Devoluções (antes Aguardando liberação, Em trânsito, Recebida a conferir, Em contestação e Não chegou) passam a ser um por desfecho do caso: Sem desfecho e os do Mercado Livre (Em análise, Abrir chat com o Mercado Livre, Disputa ganha, Disputa perdida, Finalizado sem disputa) sempre, e os outros quando têm casos. Clicar filtra a lista; o status da devolução continua no seletor.
