@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.30.1 — 2026-12-03
+
+- **Lista de Devoluções sem colunas escondidas.** O rastreio (código longo sem espaços) e nomes de comprador sem espaço agora quebram linha, e a coluna Custo volta a aparecer inteira com o caso aberto ao lado (com o menu lateral a lista ficou mais estreita e cortava as colunas).
+
 ## v1.30.0 — 2026-12-03
 
 - **Nota fiscal de entrada da devolução no Tiny.** Na Conferência, o botão "Criar nota fiscal de entrada no Tiny" monta a nota de devolução de venda (entrada, finalidade devolução) referenciando a chave da nota de venda do pedido, com o cliente dela e só as unidades que voltaram fisicamente (boas, com defeito ou a conferir; ficam de fora as que o comprador ficou e as que não voltaram), pelo valor unitário da nota de venda. A nota só é criada no Tiny: a equipe revisa e emite lá. Uma por devolução, registrada no histórico. Natureza de operação por `TINY_NATUREZA_DEVOLUCAO_ID` (id no Tiny) ou pelo nome em `TINY_NATUREZA_DEVOLUCAO` (padrão "Devolução de venda"). Item que não está na nota de venda (ex.: kit aberto em componentes) avisa para fazer a nota direto no Tiny.
