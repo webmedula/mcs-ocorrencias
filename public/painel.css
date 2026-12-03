@@ -49,7 +49,10 @@ tbody tr.item-oc { cursor: pointer; }
 tbody tr.item-oc:hover { background: #fffaf6; }
 tbody tr.item-oc.sel { background: #fff3eb; box-shadow: inset 4px 0 0 var(--laranja); }
 tbody tr.item-oc:focus-visible { outline: 3px solid color-mix(in srgb, var(--laranja) 55%, transparent); outline-offset: -3px; }
-td small { display: block; color: var(--suave); font-size: .75rem; }
+td small { display: block; color: var(--suave); font-size: .75rem; overflow-wrap: anywhere; }
+/* v1.30.1: na lista de Devoluções o rastreio é um código longo sem espaços; quebra para caber com o caso ao lado */
+#dv-linhas td.col-m:first-of-type, #dv-linhas td:nth-child(2) { overflow-wrap: anywhere; word-break: break-all; min-width: 7rem; font-size: .8rem; }
+#dv-linhas td strong { overflow-wrap: anywhere; }
 .etiqueta { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: .75rem; background: #ffe0cc; color: var(--marca-escura); white-space: nowrap; }
 .etiqueta.em_analise { background: #fff1bf; color: #6a4b00; }
 .etiqueta.aguardando_cliente { background: #dce8f7; color: #1f4a85; }
