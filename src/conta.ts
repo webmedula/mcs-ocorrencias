@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import { db } from "./db.js";
 import { MlErro, ml } from "./ml-api.js";
+import { estadosDe, unidadesDoPedido } from "./devolucoes.js";
 
 /** Conta da venda (v1.9.0): o que o Mercado Livre cobrou, reteve e devolveu em cada pedido com reclamação,
  *  no formato do quadro "Recebimento" do próprio ML, mais faturamento, pendência com o ML e reputação. */
@@ -605,6 +606,15 @@ export function ehTarifaDeVenda(descricao: string, tipo = "", subtipo: string | 
   return /tarifa de venda|tarifa por venda|sale.?fee|comiss/.test(t) && !/envio|frete|shipping/.test(t);
 }
 
+/** v1.29.0: custo (centavos) das unidades marcadas "não fazia parte da devolução". null se não há nenhuma ou falta custo. */
+export function custoQueFicou(ocId: number, itensJson: string | null): { centavos: number; qtd: number } | null {
+  if (!itensJson) return null;
+  const est = estadosDe(itensJson);
+  const ficaram = unidadesDoPedido(ocId).filter((u) => est[u.chave] === "nao_devolvida");
+  if (!ficaram.length || ficaram.some((u) => u.custo == null)) return null;
+  return { centavos: ficaram.reduce((t, u) => t + Math.round((u.custo ?? 0) * 100), 0), qtd: ficaram.length };
+}
+
 export function contaDa(ocId: number): any | null {
   const c = db.prepare("SELECT c.*, o.pedido FROM conta_venda c JOIN ocorrencias o ON o.id = c.ocorrencia_id WHERE c.ocorrencia_id = ?").get(ocId) as any | undefined;
   if (!c) return null;
@@ -612,8 +622,8 @@ export function contaDa(ocId: number): any | null {
   const lanc = lancamentosDoPedido(c.pedido, [c.envio_ida_id, envioVolta]);
   const soma = (cat: Categoria) => lanc.filter((l) => l.categoria === cat).reduce((t, l) => t + l.valor_centavos, 0);
   // Custos lançados na devolução (v1.10.2): entram aqui, para a conta ter tudo num lugar só
-  const dev = db.prepare("SELECT status, origem, conferencia, frete_centavos, frete_origem, frete_ml_centavos, perda_centavos, outros_centavos, recuperado_centavos FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as
-    { status: string; origem: string | null; conferencia: string | null; frete_centavos: number | null; frete_origem: string | null; frete_ml_centavos: number | null; perda_centavos: number | null; outros_centavos: number | null; recuperado_centavos: number | null } | undefined;
+  const dev = db.prepare("SELECT status, origem, conferencia, frete_centavos, frete_origem, frete_ml_centavos, perda_centavos, outros_centavos, recuperado_centavos, itens_json FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as
+    { status: string; origem: string | null; conferencia: string | null; frete_centavos: number | null; frete_origem: string | null; frete_ml_centavos: number | null; perda_centavos: number | null; outros_centavos: number | null; recuperado_centavos: number | null; itens_json: string | null } | undefined;
   const etiquetaConfirmada = lanc.some((l) => l.categoria === "etiqueta_devolucao") ? soma("etiqueta_devolucao") : null;
   const freteDevolucao = dev && dev.status !== "cancelada" ? dev.frete_centavos ?? null : null;
   const etiqueta = etiquetaConfirmada ?? freteDevolucao ?? c.etiqueta_prevista_centavos ?? null;
@@ -678,7 +688,15 @@ export function contaDa(ocId: number): any | null {
     devolucao: dev ?? null, custo: c.custo_produto_centavos, custoOrigem: c.custo_produto_centavos == null ? null : c.custo_origem ?? "manual",
   });
   // "Produto perdido ou danificado" lançado na devolução vale como custo do produto
-  const v = perdaLancada != null ? { ...sv, custoConta: perdaLancada, custoNota: "lançado na devolução" } : sv;
+  // v1.29.0: devolução parcial. As unidades que ficaram com o comprador continuam vendidas: o custo delas entra,
+  // somado à perda nas que voltaram (defeito ou não voltou). As que voltaram boas não entram.
+  const ficou = dev && dev.status !== "cancelada" && dev.status !== "nao_entregue" && c.custo_origem !== "manual"
+    ? custoQueFicou(ocId, dev.itens_json) : null;
+  const perdaDev = ficou == null ? null
+    : perdaLancada ?? (dev?.conferencia && CONFERENCIA_COM_PERDA.has(dev.conferencia) && c.custo_produto_centavos != null ? Math.max(0, c.custo_produto_centavos - ficou.centavos) : 0);
+  const v = ficou != null
+    ? { ...sv, custoConta: ficou.centavos + (perdaDev ?? 0), custoNota: `${ficou.qtd} un. ficaram com o comprador${perdaDev ? " + perda na devolução" : ""}` }
+    : perdaLancada != null ? { ...sv, custoConta: perdaLancada, custoNota: "lançado na devolução" } : sv;
   const cancelamentos = -(c.reembolso_centavos ?? 0) + tarifaCancelada + envioCancelado + tarifasCanceladas;
   const totalMl = !temBase ? null : (c.preco_centavos ?? 0) - (c.tarifa_centavos ?? 0) - envios + cancelamentos;
   const resultado = totalMl == null ? null : totalMl + outrosCreditos - (v.custoConta ?? 0) - outrosDevolucao;
@@ -692,6 +710,7 @@ export function contaDa(ocId: number): any | null {
     tarifasCanceladas: tarifasCanceladas ? reais(tarifasCanceladas) : null,
     tarifaCanceladaOrigem: tarifaCancelada ? origemTarifas : null, envioCanceladoOrigem: envioCancelado ? envioOrigem : null,
     custoConta: reais(v.custoConta), custoNota: v.custoNota,
+    custoFicou: ficou ? reais(ficou.centavos) : null, ficouQtd: ficou?.qtd ?? null, perdaParcial: ficou ? reais(perdaDev) : null,
     preco: reais(c.preco_centavos), tarifa: reais(c.tarifa_centavos),
     freteIda: reais(c.frete_ida_centavos), freteCobrado: freteCobrado ? reais(freteCobrado) : null,
     etiqueta: reais(etiqueta), etiquetaOrigem,

@@ -72,7 +72,7 @@ describe("custo do produto pelo Tiny", () => {
     const c = contaDa(o.id);
     expect(c.custoProduto).toBe(65.38); // 2 × 26,60 + 12,18
     expect(c.custoOrigem).toBe("tiny");
-    expect(c.custoTinyItens).toEqual([
+    expect(c.custoTinyItens).toMatchObject([
       { sku: "MCS1199", titulo: "Tomada USB", qtd: 2, unitario: 26.6, total: 53.2 },
       { sku: "CAB-P", titulo: "Cabo preto", qtd: 1, unitario: 12.18, total: 12.18 },
     ]);
@@ -125,7 +125,7 @@ describe("devolução por unidade (v1.20.0)", async () => {
 
   it("abre o kit do Tiny em unidades, com o custo de cada uma", async () => {
     const o = await comDevolucao();
-    expect(contaDa(o.id).custoTinyItens[0].componentes).toEqual([
+    expect(contaDa(o.id).custoTinyItens[0].componentes).toMatchObject([
       { sku: "LE", titulo: "Lanterna lado esquerdo", qtd: 2, unitario: 26.6 },
       { sku: "LD", titulo: "Lanterna lado direito", qtd: 1, unitario: 12.18 },
     ]);
@@ -137,7 +137,7 @@ describe("devolução por unidade (v1.20.0)", async () => {
     let d = atualizarDevolucao(o.id, { unidades: { "LE#1": "defeito", "LE#2": "nao_devolvida", "LD#1": "ok", "XX#9": "defeito" } }, "Ana");
     expect(d.custos).toMatchObject({ perda: 26.6, perdaOrigem: "unidades" });
     expect(d.unidades.map((u: any) => u.estado)).toEqual(["defeito", "nao_devolvida", "ok"]);
-    expect(contaDa(o.id)).toMatchObject({ custoConta: 26.6, custoNota: "lançado na devolução" });
+    expect(contaDa(o.id)).toMatchObject({ custoConta: 53.2, custoFicou: 26.6, ficouQtd: 1, perdaParcial: 26.6, custoNota: "1 un. ficaram com o comprador + perda na devolução" });
     d = atualizarDevolucao(o.id, { unidades: { "LE#1": "defeito", "LD#1": "nao_voltou" } }, "Ana");
     expect(d.custos.perda).toBe(38.78);
     const ev = db.prepare("SELECT texto FROM eventos WHERE ocorrencia_id = ? ORDER BY id DESC").get(o.id) as { texto: string };

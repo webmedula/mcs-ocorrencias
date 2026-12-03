@@ -538,6 +538,8 @@
     const kits = [...new Set(unidades.map((u) => u.kit).filter(Boolean))];
     const f = h("form", { class: "itens-tiny escolha", novalidate: true },
       h("p", { class: "aviso" }, h("strong", {}, "No Tiny"), kits.length ? ` (kit ${kits.join(", ")} aberto nas unidades)` : "", ". Marque o que voltou na devolução:"),
+      // v1.29.0: pré-marcado pela quantidade que o ML informa; a equipe confere
+      d.preMarcado ? h("p", { class: "faixa aviso-f" }, `Pré-marcado pelo Mercado Livre (${d.preMarcado}). Confira e ajuste se precisar.`) : null,
       unidades.map((u, i) => h("label", { class: "caixa", for: `it-un-${i}` }, caixas[i], h("span", {}, rotuloUnidade(u)))),
       msg);
     // v1.27.0: marcar ou desmarcar já grava (sem botão); a lista da conferência abaixo se ajusta
@@ -555,6 +557,46 @@
       else { msg.textContent = r.json.erro || "Não foi possível salvar."; mostrar(msg, true); }
     });
     return f;
+  }
+
+  // v1.29.0: entrada no estoque do Tiny das unidades que voltaram em bom estado (a equipe aciona; cada unidade uma vez)
+  // v1.30.0: nota fiscal de entrada da devolução, criada no Tiny para revisão (não emite)
+  function blocoNotaEntrada(o) {
+    const d = o.devolucao;
+    if (!d || o.origem !== "ml") return null;
+    if (d.notaEntrada) return h("p", { class: "faixa ok" }, `Nota de entrada nº ${d.notaEntrada.numero} criada no Tiny (${d.notaEntrada.qtd} un.) por ${d.notaEntrada.por} em ${fmt(d.notaEntrada.em)}. Revise e emita no Tiny.`);
+    if (!(d.unidades || []).length) return null;
+    const msg = h("span", { class: "oculto", role: "status" });
+    const bt = h("button", { type: "button", class: "sec mini" }, "Criar nota fiscal de entrada no Tiny");
+    bt.addEventListener("click", async () => {
+      bt.disabled = true;
+      const r = await api("POST", `/ocorrencias/${encodeURIComponent(o.protocolo)}/devolucao/nota-entrada`);
+      bt.disabled = false;
+      if (r.ok) await selecionar(o.protocolo, false);
+      else { msg.textContent = " " + (r.json.erro || "Não foi possível criar a nota no Tiny."); mostrar(msg, true); }
+    });
+    return h("div", { class: "estoque-tiny" }, h("p", {}, bt, msg),
+      h("p", { class: "aviso" }, "Devolução de venda com as unidades que voltaram (inclusive com defeito), pelo valor da nota de venda. Fica no Tiny para revisar e emitir."));
+  }
+
+  function blocoEstoque(o) {
+    const d = o.devolucao;
+    if (!d || (!d.paraEstoque && !d.estoqueLancado)) return null;
+    const msg = h("span", { class: "oculto", role: "status" });
+    const feitas = d.estoqueLancado ? h("p", { class: "aviso" }, `Entrada no estoque do Tiny já lançada para ${d.estoqueLancado} un.`) : null;
+    if (!d.paraEstoque) return h("div", { class: "estoque-tiny" }, feitas);
+    const bt = h("button", { type: "button", class: "sec mini" }, `Lançar entrada no estoque do Tiny (${d.paraEstoque} un. em bom estado)`);
+    bt.addEventListener("click", async () => {
+      bt.disabled = true;
+      const r = await api("POST", `/ocorrencias/${encodeURIComponent(o.protocolo)}/devolucao/estoque`);
+      bt.disabled = false;
+      if (r.ok) {
+        estado.msgItens = `Estoque lançado no Tiny: ${r.json.feitos.join("; ")}.${r.json.erros.length ? " Não lançado: " + r.json.erros.join("; ") : ""}`;
+        await selecionar(o.protocolo, false);
+      } else { msg.textContent = " " + (r.json.erro || "Não foi possível lançar no Tiny."); mostrar(msg, true); }
+    });
+    return h("div", { class: "estoque-tiny" }, feitas, h("p", {}, bt, msg), h("p", { class: "aviso" }, "Lança só as unidades conferidas como \"Voltou em bom estado\".",
+      d.notaEntrada ? " Atenção: a nota de entrada já foi criada. Se o Tiny lançar o estoque pela nota, não use este botão para as mesmas unidades." : ""));
   }
 
   function blocoItensTiny(o) {
@@ -730,7 +772,7 @@
       blocoUnid,
       h("label", { for: "dv-conf" }, blocoUnid ? "Resumo da devolução" : "Como o produto voltou"), confSel,
       h("label", { for: "dv-motivo" }, "Motivo real da devolução ", h("span", { class: "dica" }, "(para os números)")), motivoReal,
-      h("label", { for: "dv-obs" }, "Observações"), confObs, confMsg);
+      h("label", { for: "dv-obs" }, "Observações"), confObs, confMsg, blocoNotaEntrada(o), blocoEstoque(o));
     // v1.27.0: um botão só no fim da aba Conferência salva conferência, custos e desfecho
     formConf.addEventListener("submit", (ev) => { ev.preventDefault(); void salvarTudo(); });
 
@@ -950,7 +992,11 @@
         ["Outros créditos do ML", c.outrosCreditos ? c.outrosCreditos : null, c.outrosCreditosOrigem ? (c.outrosCreditosOrigem === "devolucao" ? " (recuperado, lançado na devolução)" : " (créditos do faturamento sem cobrança correspondente)")
           : c.recuperadoDevolucao && c.recuperadoDevolucao >= c.outrosCreditos ? " (recuperado, lançado na devolução)" : " (coberturas e bonificações no faturamento)"],
         ["Outros custos da devolução", c.outrosDevolucao ? -c.outrosDevolucao : null, " (lançado na devolução)"],
-        ["Custo do produto", custoLinha, c.custoNota ? ` (${c.custoNota})` : ""],
+        // v1.29.0: devolução parcial: o que ficou com o comprador e a perda nas que voltaram, em linhas separadas
+        ...(c.custoFicou != null ? [
+          [`Produto que ficou com o comprador (${c.ficouQtd} un.)`, -c.custoFicou, " (continua vendido)"],
+          ["Perda na devolução", c.perdaParcial ? -c.perdaParcial : null, " (defeito ou não voltou)"],
+        ] : [["Custo do produto", custoLinha, c.custoNota ? ` (${c.custoNota})` : ""]]),
       ]));
     const faixaDesfeita = c.pedidoCancelado ? h("div", { class: "faixa aviso-f" }, `Venda cancelada pelo Mercado Livre${c.canceladoEm ? ` em ${fmt(c.canceladoEm)}` : ""}.`) : null;
     // v1.11.0: erro ao ler o ML e botão para ler de novo agora

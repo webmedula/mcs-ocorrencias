@@ -21,8 +21,10 @@ import { fazerBackup, listarBackups, pastaBackups } from "./rotinas.js";
 import { MlErro, atualizarContaAgora, procurarNoTinyAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, ligarEtiquetasDeVolta, compararFontes, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
 import multer from "multer";
 import {
-  MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, listarDevolucoes,
+  MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, estadosDe, estoqueDe, listarDevolucoes, unidadesDoPedido, unidadesParaEstoque,
 } from "./devolucoes.js";
+import { idProdutoPorSku, lancarEntradaEstoque } from "./tiny.js";
+import { criarNotaDevolucao } from "./nf-devolucao.js";
 import { atualizarCustoTiny } from "./custo.js";
 import { periodoDe, reclamacoesDoPeriodo } from "./saude.js";
 import { paraTratarSql } from "./devolucoes.js";
@@ -868,6 +870,54 @@ admin.post("/ocorrencias/:protocolo/tiny/buscar", soPessoas, async (req, res) =>
   if (!o.pedido) return res.status(400).json({ erro: "Esta ocorrência não tem número de pedido." });
   try { res.json(await procurarNoTinyAgora(o)); }
   catch (e) { return erroMl(res, e); }
+});
+
+// v1.29.0: entrada no estoque do Tiny das unidades que voltaram em bom estado (botão na Conferência; cada unidade uma vez)
+admin.post("/ocorrencias/:protocolo/devolucao/estoque", soPessoas, async (req, res) => {
+  const o = oc(req.params.protocolo);
+  if (!o) return res.status(404).json({ erro: "Ocorrência não encontrada." });
+  const d = db.prepare("SELECT id, itens_json, conferencia, estoque_json FROM devolucoes WHERE ocorrencia_id = ?").get(o.id) as any | undefined;
+  if (!d) return res.status(404).json({ erro: "Esta ocorrência não tem devolução." });
+  if (!config.tinyToken) return res.status(409).json({ erro: "Integração com o Tiny desligada (falta TINY_TOKEN)." });
+  const lancado = estoqueDe(d.estoque_json);
+  const boas = unidadesParaEstoque(unidadesDoPedido(o.id), estadosDe(d.itens_json), d.conferencia, lancado);
+  if (!boas.length) return res.status(400).json({ erro: "Nenhuma unidade em bom estado para lançar. Confira as unidades primeiro." });
+  // Uma entrada por produto, com a quantidade de unidades boas dele
+  const grupos = new Map<string, typeof boas>();
+  for (const u of boas) { const k = u.idProduto || u.sku || u.titulo || "?"; grupos.set(k, [...(grupos.get(k) ?? []), u]); }
+  const autor = nomeDoAtor(req.ator!);
+  const feitos: string[] = [];
+  const erros: string[] = [];
+  for (const us of grupos.values()) {
+    const u = us[0];
+    const nome = u.sku || u.titulo || "item";
+    try {
+      const id = u.idProduto || (u.sku ? await idProdutoPorSku(u.sku) : null);
+      if (!id) { erros.push(`${nome}: produto não achado no Tiny pelo código`); continue; }
+      const r = await lancarEntradaEstoque(id, us.length, `Devolução ML ${o.protocolo} (pedido ${o.pedido})`);
+      const em = new Date().toISOString();
+      for (const x of us) lancado[x.chave] = { em, id, por: autor };
+      db.prepare("UPDATE devolucoes SET estoque_json = ? WHERE id = ?").run(JSON.stringify(lancado), d.id);
+      feitos.push(`${us.length} un. ${nome}${r.saldo != null ? ` (saldo ${r.saldo})` : ""}`);
+    } catch (e: any) {
+      erros.push(`${nome}: ${String(e?.message ?? e).slice(0, 200)}`);
+    }
+  }
+  if (feitos.length) db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
+    .run(o.id, `Entrada no estoque do Tiny: ${feitos.join("; ")}.`, autor);
+  if (!feitos.length) return res.status(502).json({ erro: `Não foi possível lançar no Tiny. ${erros.join("; ")}` });
+  res.json({ feitos, erros });
+});
+
+// v1.30.0: nota fiscal de entrada da devolução no Tiny (só cria; a equipe revisa e emite no Tiny)
+admin.post("/ocorrencias/:protocolo/devolucao/nota-entrada", soPessoas, async (req, res) => {
+  const o = oc(req.params.protocolo);
+  if (!o) return res.status(404).json({ erro: "Ocorrência não encontrada." });
+  try { res.json(await criarNotaDevolucao(o.id, nomeDoAtor(req.ator!))); }
+  catch (e: any) {
+    if (e instanceof MlErro) return res.status(e.status).json({ erro: e.message });
+    return res.status(502).json({ erro: `Não foi possível criar a nota no Tiny: ${String(e?.message ?? e).slice(0, 300)}` });
+  }
 });
 
 // Custo do produto pelo Tiny (v1.10.0): busca de novo agora (botão na conta da venda)

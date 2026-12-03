@@ -8,7 +8,7 @@ import { buscarPedidoMl, custosDoPedido } from "./tiny.js";
 const centavos = (v: number | null) => (v == null ? null : Math.round(v * 100));
 
 /** Id do pedido no Tiny: o que veio na importação ou, se não achou na época, uma nova busca pelo número do pedido. */
-async function idPedidoTiny(ocId: number): Promise<string | null> {
+export async function idPedidoTiny(ocId: number): Promise<string | null> {
   const o = db.prepare("SELECT pedido, tiny_json FROM ocorrencias WHERE id = ?").get(ocId) as { pedido: string; tiny_json: string | null } | undefined;
   if (!o) return null;
   try { const id = o.tiny_json ? String(JSON.parse(o.tiny_json)?.id ?? "") : ""; if (id) return id; } catch { /* busca de novo */ }

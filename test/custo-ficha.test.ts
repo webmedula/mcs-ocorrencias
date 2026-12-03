@@ -40,7 +40,7 @@ const { limparCacheFichas } = await import("../src/analytics.js");
 describe("custo do produto pela ficha de lucro do ml-analytics", () => {
   it("usa o custo da ficha e cai no Tiny para o SKU sem custo lá", async () => {
     const c = await custosDoPedido("8001");
-    expect(c.itens).toEqual([
+    expect(c.itens).toMatchObject([
       { sku: "mcs1199", titulo: "Tomada USB", qtd: 2, unitario: 25, total: 50, origem: "ficha" },
       { sku: "CAB-P", titulo: "Cabo", qtd: 1, unitario: 12.18, total: 12.18 },
     ]);

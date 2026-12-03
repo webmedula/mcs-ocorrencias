@@ -1,4 +1,4 @@
-# Central de Ocorrências — v1.28.2
+# Central de Ocorrências — v1.30.0
 
 Página única de reclamações para vários canais de venda: **Mercado Livre, Shopee, TikTok Shop e loja própria**.
 O cliente registra o problema, recebe um **protocolo** por e-mail e pode acompanhar o status. Você recebe o aviso no **Telegram** com os dados do pedido vindos do **Tiny**.
@@ -50,6 +50,7 @@ npm test                 # testes automáticos (banco temporário, nada é envia
 | `BRAND_NAME`, `SUPPORT_EMAIL`, `SUPPORT_WHATSAPP`, `PRIVACY_URL` | Nome e contatos exibidos na página |
 | `PROTOCOL_PREFIX` | Prefixo do protocolo (padrão `MCS`) |
 | `TINY_TOKEN` | Token da API do Tiny (v2). Vazio = sem consulta ao Tiny |
+| `TINY_NATUREZA_DEVOLUCAO_ID` | Id da natureza de operação "Devolução de venda" no Tiny, para a nota de entrada da devolução. Vazio = usa o nome em `TINY_NATUREZA_DEVOLUCAO` (padrão "Devolução de venda") |
 | `TINY_CUSTO` | Custo do produto na conta da venda: `custo` (padrão, preço de custo do cadastro) ou `medio` (custo médio) |
 | `ANALYTICS_BASE_URL`, `ANALYTICS_API_KEY` | Ficha de lucro do ml-analytics (v1.13.0): endereço do analytics e o `SERVICE_API_KEY` dele. Com as duas, o custo do produto vem de lá (o mesmo das promoções e do Gerente IA) e o Tiny fica de reserva. Vazio = só Tiny |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Aviso de nova ocorrência. Vazio = desligado |
