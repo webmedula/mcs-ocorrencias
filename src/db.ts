@@ -414,3 +414,9 @@ if (!colunasDev120.includes("perda_origem")) {
   if (!cols.includes("pre_marcado")) db.exec("ALTER TABLE devolucoes ADD COLUMN pre_marcado TEXT");
   if (!cols.includes("estoque_json")) db.exec("ALTER TABLE devolucoes ADD COLUMN estoque_json TEXT");
 }
+
+// v1.30.0: nota fiscal de entrada da devolução criada no Tiny (id, número, unidades)
+{
+  const cols = (db.prepare("PRAGMA table_info(devolucoes)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("nf_entrada_json")) db.exec("ALTER TABLE devolucoes ADD COLUMN nf_entrada_json TEXT");
+}

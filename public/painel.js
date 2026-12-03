@@ -560,6 +560,25 @@
   }
 
   // v1.29.0: entrada no estoque do Tiny das unidades que voltaram em bom estado (a equipe aciona; cada unidade uma vez)
+  // v1.30.0: nota fiscal de entrada da devolução, criada no Tiny para revisão (não emite)
+  function blocoNotaEntrada(o) {
+    const d = o.devolucao;
+    if (!d || o.origem !== "ml") return null;
+    if (d.notaEntrada) return h("p", { class: "faixa ok" }, `Nota de entrada nº ${d.notaEntrada.numero} criada no Tiny (${d.notaEntrada.qtd} un.) por ${d.notaEntrada.por} em ${fmt(d.notaEntrada.em)}. Revise e emita no Tiny.`);
+    if (!(d.unidades || []).length) return null;
+    const msg = h("span", { class: "oculto", role: "status" });
+    const bt = h("button", { type: "button", class: "sec mini" }, "Criar nota fiscal de entrada no Tiny");
+    bt.addEventListener("click", async () => {
+      bt.disabled = true;
+      const r = await api("POST", `/ocorrencias/${encodeURIComponent(o.protocolo)}/devolucao/nota-entrada`);
+      bt.disabled = false;
+      if (r.ok) await selecionar(o.protocolo, false);
+      else { msg.textContent = " " + (r.json.erro || "Não foi possível criar a nota no Tiny."); mostrar(msg, true); }
+    });
+    return h("div", { class: "estoque-tiny" }, h("p", {}, bt, msg),
+      h("p", { class: "aviso" }, "Devolução de venda com as unidades que voltaram (inclusive com defeito), pelo valor da nota de venda. Fica no Tiny para revisar e emitir."));
+  }
+
   function blocoEstoque(o) {
     const d = o.devolucao;
     if (!d || (!d.paraEstoque && !d.estoqueLancado)) return null;
@@ -576,7 +595,8 @@
         await selecionar(o.protocolo, false);
       } else { msg.textContent = " " + (r.json.erro || "Não foi possível lançar no Tiny."); mostrar(msg, true); }
     });
-    return h("div", { class: "estoque-tiny" }, feitas, h("p", {}, bt, msg), h("p", { class: "aviso" }, "Lança só as unidades conferidas como \"Voltou em bom estado\"."));
+    return h("div", { class: "estoque-tiny" }, feitas, h("p", {}, bt, msg), h("p", { class: "aviso" }, "Lança só as unidades conferidas como \"Voltou em bom estado\".",
+      d.notaEntrada ? " Atenção: a nota de entrada já foi criada. Se o Tiny lançar o estoque pela nota, não use este botão para as mesmas unidades." : ""));
   }
 
   function blocoItensTiny(o) {
@@ -752,7 +772,7 @@
       blocoUnid,
       h("label", { for: "dv-conf" }, blocoUnid ? "Resumo da devolução" : "Como o produto voltou"), confSel,
       h("label", { for: "dv-motivo" }, "Motivo real da devolução ", h("span", { class: "dica" }, "(para os números)")), motivoReal,
-      h("label", { for: "dv-obs" }, "Observações"), confObs, confMsg, blocoEstoque(o));
+      h("label", { for: "dv-obs" }, "Observações"), confObs, confMsg, blocoNotaEntrada(o), blocoEstoque(o));
     // v1.27.0: um botão só no fim da aba Conferência salva conferência, custos e desfecho
     formConf.addEventListener("submit", (ev) => { ev.preventDefault(); void salvarTudo(); });
 

@@ -434,6 +434,8 @@ export function devolucaoDa(ocId: number): any | null {
     qtdMl: d.qtd_ml ?? null, qtdMlTotal: d.qtd_ml_total ?? null,
     paraEstoque: unidadesParaEstoque(unidades, est, d.conferencia, lancado).length,
     estoqueLancado: Object.keys(lancado).length,
+    // v1.30.0: nota fiscal de entrada criada no Tiny
+    notaEntrada: (() => { try { const v = d.nf_entrada_json ? JSON.parse(d.nf_entrada_json) : null; return v ? { numero: v.numero ?? v.id, em: v.em, por: v.por, qtd: v.qtd } : null; } catch { return null; } })(),
     custos: {
       frete: reais(d.frete_centavos), freteOrigem: d.frete_origem, freteMl: reais(d.frete_ml_centavos ?? null),
       perda: reais(d.perda_centavos), perdaOrigem: d.perda_origem, outros: reais(d.outros_centavos),

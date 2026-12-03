@@ -285,3 +285,46 @@ export async function lancarEntradaEstoque(idProduto: string, quantidade: number
   if (reg && reg.status && String(reg.status).toUpperCase() !== "OK") throw new Error(JSON.stringify(reg.erros ?? reg));
   return { saldo: num(reg?.saldoEstoque) };
 }
+
+// ---------- Nota fiscal de entrada da devolução (v1.30.0) ----------
+export interface ItemNota { id_produto: string | null; codigo: string | null; descricao: string; unidade: string; quantidade: number; valor_unitario: number; ncm: string | null; origem: string | null }
+export interface NotaVenda { id: string; numero: string | null; chave: string | null; cliente: Record<string, string>; itens: ItemNota[] }
+
+/** Id da nota fiscal (de saída) do pedido no Tiny, ou null se o pedido ainda não tem nota. */
+export async function idNotaDoPedido(idPedido: string): Promise<string | null> {
+  const r = await chamar("pedido.obter.php", { id: idPedido });
+  const id = r?.pedido?.id_nota_fiscal;
+  return id != null && String(id) !== "" && String(id) !== "0" ? String(id) : null;
+}
+
+const CAMPOS_CLIENTE = ["nome", "tipo_pessoa", "cpf_cnpj", "ie", "rg", "endereco", "numero", "complemento", "bairro", "cep", "cidade", "uf", "pais", "fone", "email"];
+
+/** Nota fiscal no Tiny: chave de acesso, cliente e itens (para montar a devolução). */
+export async function obterNotaFiscal(id: string): Promise<NotaVenda | null> {
+  const r = await chamar("nota.fiscal.obter.php", { id });
+  const n = r?.nota_fiscal;
+  if (!n) return null;
+  const c = n.cliente ?? {};
+  const cliente: Record<string, string> = {};
+  for (const k of CAMPOS_CLIENTE) if (c[k] != null && String(c[k]).trim() !== "") cliente[k] = String(c[k]);
+  const itens: ItemNota[] = (Array.isArray(n.itens) ? n.itens : []).map((x: any) => x?.item ?? x).map((it: any) => ({
+    id_produto: it?.id_produto != null && String(it.id_produto) !== "" && String(it.id_produto) !== "0" ? String(it.id_produto) : null,
+    codigo: it?.codigo ? String(it.codigo) : null,
+    descricao: String(it?.descricao ?? "Item"),
+    unidade: String(it?.unidade || "UN"),
+    quantidade: num(it?.quantidade) ?? 0,
+    valor_unitario: num(it?.valor_unitario) ?? 0,
+    ncm: it?.ncm ? String(it.ncm) : null,
+    origem: it?.origem != null && String(it.origem) !== "" ? String(it.origem) : null,
+  }));
+  const chave = n.chave_acesso ? String(n.chave_acesso).replace(/\D/g, "") : "";
+  return { id: String(n.id ?? id), numero: n.numero != null ? String(n.numero) : null, chave: chave.length === 44 ? chave : null, cliente, itens };
+}
+
+/** Inclui a nota no Tiny (sem emitir na SEFAZ). Devolve id e número. Lança com a mensagem do Tiny se não incluir. */
+export async function incluirNotaFiscal(nota: unknown): Promise<{ id: string; numero: string | null }> {
+  const r = await chamar("nota.fiscal.incluir.php", { nota: JSON.stringify(nota) }, "POST");
+  const reg = (r?.registros ?? []).map((x: any) => x?.registro ?? x)[0];
+  if (!reg || String(reg.status ?? "").toUpperCase() !== "OK" || !reg.id) throw new Error(JSON.stringify(reg?.erros ?? reg ?? "resposta inesperada do Tiny"));
+  return { id: String(reg.id), numero: reg.numero != null ? String(reg.numero) : null };
+}

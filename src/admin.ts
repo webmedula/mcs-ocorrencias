@@ -24,6 +24,7 @@ import {
   MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, estadosDe, estoqueDe, listarDevolucoes, unidadesDoPedido, unidadesParaEstoque,
 } from "./devolucoes.js";
 import { idProdutoPorSku, lancarEntradaEstoque } from "./tiny.js";
+import { criarNotaDevolucao } from "./nf-devolucao.js";
 import { atualizarCustoTiny } from "./custo.js";
 import { periodoDe, reclamacoesDoPeriodo } from "./saude.js";
 import { paraTratarSql } from "./devolucoes.js";
@@ -906,6 +907,17 @@ admin.post("/ocorrencias/:protocolo/devolucao/estoque", soPessoas, async (req, r
     .run(o.id, `Entrada no estoque do Tiny: ${feitos.join("; ")}.`, autor);
   if (!feitos.length) return res.status(502).json({ erro: `Não foi possível lançar no Tiny. ${erros.join("; ")}` });
   res.json({ feitos, erros });
+});
+
+// v1.30.0: nota fiscal de entrada da devolução no Tiny (só cria; a equipe revisa e emite no Tiny)
+admin.post("/ocorrencias/:protocolo/devolucao/nota-entrada", soPessoas, async (req, res) => {
+  const o = oc(req.params.protocolo);
+  if (!o) return res.status(404).json({ erro: "Ocorrência não encontrada." });
+  try { res.json(await criarNotaDevolucao(o.id, nomeDoAtor(req.ator!))); }
+  catch (e: any) {
+    if (e instanceof MlErro) return res.status(e.status).json({ erro: e.message });
+    return res.status(502).json({ erro: `Não foi possível criar a nota no Tiny: ${String(e?.message ?? e).slice(0, 300)}` });
+  }
 });
 
 // Custo do produto pelo Tiny (v1.10.0): busca de novo agora (botão na conta da venda)

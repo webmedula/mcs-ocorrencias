@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.30.0 — 2026-12-03
+
+- **Nota fiscal de entrada da devolução no Tiny.** Na Conferência, o botão "Criar nota fiscal de entrada no Tiny" monta a nota de devolução de venda (entrada, finalidade devolução) referenciando a chave da nota de venda do pedido, com o cliente dela e só as unidades que voltaram fisicamente (boas, com defeito ou a conferir; ficam de fora as que o comprador ficou e as que não voltaram), pelo valor unitário da nota de venda. A nota só é criada no Tiny: a equipe revisa e emite lá. Uma por devolução, registrada no histórico. Natureza de operação por `TINY_NATUREZA_DEVOLUCAO_ID` (id no Tiny) ou pelo nome em `TINY_NATUREZA_DEVOLUCAO` (padrão "Devolução de venda"). Item que não está na nota de venda (ex.: kit aberto em componentes) avisa para fazer a nota direto no Tiny.
+- O botão de entrada no estoque continua; com a nota criada, ele avisa para não lançar duas vezes as mesmas unidades.
+
 ## v1.29.0 — 2026-12-03
 
 - **Devolução parcial com a conta certa.** Quando o comprador fica com parte das unidades, o custo das que ficaram com ele entra na conta (continuam vendidas), somado à perda das que voltaram com defeito ou não voltaram. As que voltaram boas não entram. Na Conta da venda aparecem em linhas separadas: "Produto que ficou com o comprador (N un.)" e "Perda na devolução". Antes, se as devolvidas voltassem boas, o custo do produto inteiro saía da conta.
