@@ -404,3 +404,13 @@ if (!colunasDev120.includes("perda_origem")) {
   if (!cols.includes("codigo_volta")) db.exec("ALTER TABLE devolucoes ADD COLUMN codigo_volta TEXT");
   db.exec("CREATE TABLE IF NOT EXISTS ml_pedidos_vistos (pedido TEXT PRIMARY KEY, visto_em TEXT NOT NULL DEFAULT (datetime('now')))");
 }
+
+// v1.29.0: devolução parcial. Quantas unidades o ML diz que voltam (e de quantas), se os itens foram pré-marcados
+// por isso, e as unidades que já tiveram a entrada lançada no estoque do Tiny
+{
+  const cols = (db.prepare("PRAGMA table_info(devolucoes)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("qtd_ml")) db.exec("ALTER TABLE devolucoes ADD COLUMN qtd_ml INTEGER");
+  if (!cols.includes("qtd_ml_total")) db.exec("ALTER TABLE devolucoes ADD COLUMN qtd_ml_total INTEGER");
+  if (!cols.includes("pre_marcado")) db.exec("ALTER TABLE devolucoes ADD COLUMN pre_marcado TEXT");
+  if (!cols.includes("estoque_json")) db.exec("ALTER TABLE devolucoes ADD COLUMN estoque_json TEXT");
+}

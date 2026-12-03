@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.29.0 — 2026-12-03
+
+- **Devolução parcial com a conta certa.** Quando o comprador fica com parte das unidades, o custo das que ficaram com ele entra na conta (continuam vendidas), somado à perda das que voltaram com defeito ou não voltaram. As que voltaram boas não entram. Na Conta da venda aparecem em linhas separadas: "Produto que ficou com o comprador (N un.)" e "Perda na devolução". Antes, se as devolvidas voltassem boas, o custo do produto inteiro saía da conta.
+- **Itens pré-marcados pelo Mercado Livre.** A Central lê na devolução do ML quantas unidades o comprador devolve e de quantas, e pré-marca as caixas de "Marque o que voltou na devolução" (uma vez, só se ninguém marcou): todas na devolução total ou na entrega que voltou; na parcial, as N primeiras quando o pedido é um produto só, sem kit. Uma faixa avisa para conferir. Com kits ou produtos diferentes, segue a marcação na mão.
+- **Lançar a entrada no estoque do Tiny.** Na Conferência, o botão "Lançar entrada no estoque do Tiny" lança uma entrada (tipo E) para as unidades conferidas como "Voltou em bom estado", uma por produto, com a observação do protocolo e do pedido. Cada unidade é lançada uma vez só, e fica registrado no histórico. Pedido de uma unidade sem marcação por unidade usa a conferência do produto.
+
 ## v1.28.2 — 2026-12-03
 
 - **Menu lateral com todos os sistemas da MCS.** O painel ganha, do lado esquerdo, o mesmo menu dos outros sistemas (Análise de Mercado, Bot de perguntas, Pedidos & NF, Backup...). As abas do painel (Ocorrências, Devoluções, Equipe, Números, Minha conta) aparecem embaixo de "Ocorrências", respeitando o perfil (Atendimento não vê Números). O logo vai para o menu; "Sair" continua no topo. Arquivos comuns: `public/mcs-menu.js` e `public/mcs-tema.css`. Nada muda no funcionamento.

@@ -30,6 +30,19 @@ export interface RetornoMl {
   recebidaEm: string | null;
   fechadaEm: string | null;
   reembolsoEm: string | null;
+  /** v1.29.0: unidades que o comprador devolve e o total delas no pedido (orders[].return_quantity / total_quantity) */
+  qtdDevolvida: number | null;
+  qtdTotal: number | null;
+}
+
+/** v1.29.0: soma de return_quantity e total_quantity dos itens da devolução; null quando o ML não informa. */
+export function quantidades(r: any): { qtdDevolvida: number | null; qtdTotal: number | null } {
+  const itens: any[] = Array.isArray(r?.orders) ? r.orders : [];
+  const soma = (k: string) => {
+    const vals = itens.map((x) => Number(x?.[k])).filter((n) => Number.isFinite(n) && n >= 0);
+    return vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+  };
+  return { qtdDevolvida: soma("return_quantity"), qtdTotal: soma("total_quantity") };
 }
 
 /** Aceita objeto único ou lista (a doc do ML varia) e devolve a devolução mais recente, já normalizada. */
@@ -67,6 +80,7 @@ export function extrairRetorno(resp: any): RetornoMl | null {
     recebidaEm: quando("delivered") ?? (env.status === "delivered" || r.status === "delivered" ? dataSql(r.last_updated) : null),
     fechadaEm: dataSql(r.date_closed),
     reembolsoEm: dataSql(r.refund_at),
+    ...quantidades(r),
   };
 }
 
@@ -227,11 +241,11 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
         db.prepare(
           `INSERT INTO devolucoes (ocorrencia_id, claim_id, return_id, status, ml_status, ml_subtype, ml_tipo, dinheiro, envio_id, envio_status,
              rastreio, previsao_em, aberta_em, enviada_em, recebida_em, fechada_em, reembolso_em, acoes_json,
-             frete_centavos, frete_origem, reembolso_centavos, reembolso_origem, ml_json, frete_ml_centavos)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+             frete_centavos, frete_origem, reembolso_centavos, reembolso_origem, ml_json, frete_ml_centavos, qtd_ml, qtd_ml_total)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         ).run(ocId, claimId, r.returnId, status, r.mlStatus, r.subtype, r.tipo, r.dinheiro, r.envioId, r.envioStatus,
           r.rastreio, r.previsaoEm, r.abertaEm, r.enviadaEm, r.recebidaEm, r.fechadaEm, r.reembolsoEm, JSON.stringify(acoes),
-          frete, freteOrigem, reembolso, reembolsoOrigem, resumo, freteMl);
+          frete, freteOrigem, reembolso, reembolsoOrigem, resumo, freteMl, r.qtdDevolvida, r.qtdTotal);
         db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
           .run(ocId, `Devolução importada do Mercado Livre: ${STATUS_DEVOLUCAO[status]}.`, "Sistema");
       })();
@@ -242,11 +256,12 @@ export async function sincronizarDevolucao(ocId: number, claim: any, vendedor: s
     db.prepare(
       `UPDATE devolucoes SET status = ?, ml_status = ?, ml_subtype = ?, ml_tipo = ?, dinheiro = ?, envio_id = ?, envio_status = ?, rastreio = ?,
          previsao_em = ?, aberta_em = ?, enviada_em = ?, recebida_em = ?, fechada_em = ?, reembolso_em = ?, acoes_json = ?, return_id = ?,
-         frete_centavos = ?, frete_origem = ?, reembolso_centavos = ?, reembolso_origem = ?, ml_json = ?, frete_ml_centavos = ?, atualizado_em = datetime('now')
+         frete_centavos = ?, frete_origem = ?, reembolso_centavos = ?, reembolso_origem = ?, ml_json = ?, frete_ml_centavos = ?,
+         qtd_ml = COALESCE(?, qtd_ml), qtd_ml_total = COALESCE(?, qtd_ml_total), atualizado_em = datetime('now')
        WHERE id = ?`,
     ).run(status, r.mlStatus, r.subtype, r.tipo, r.dinheiro, r.envioId, r.envioStatus, r.rastreio,
       r.previsaoEm, r.abertaEm, r.enviadaEm, r.recebidaEm, r.fechadaEm, r.reembolsoEm, JSON.stringify(acoes), r.returnId,
-      frete, freteOrigem, reembolso, reembolsoOrigem, resumo, freteMl, existente.id);
+      frete, freteOrigem, reembolso, reembolsoOrigem, resumo, freteMl, r.qtdDevolvida, r.qtdTotal, existente.id);
     if (existente.status !== status) {
       db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
         .run(ocId, `Devolução: ${STATUS_DEVOLUCAO[status]}.`, "Sistema");
@@ -294,7 +309,7 @@ export function textoRelatorioDevolucoes(r: ReturnType<typeof montarRelatorioDev
 }
 
 // ---------- Unidades do pedido no Tiny (v1.20.0) ----------
-export interface Unidade { chave: string; sku: string | null; titulo: string | null; kit: string | null; custo: number | null }
+export interface Unidade { chave: string; sku: string | null; titulo: string | null; kit: string | null; custo: number | null; idProduto?: string | null }
 const MAX_UNIDADES = 30;
 
 /** Uma linha por unidade física do pedido, pelos itens do Tiny (kits abertos nos componentes). Lê o que a rotina de custo gravou. */
@@ -304,24 +319,24 @@ export function unidadesDoPedido(ocId: number): Unidade[] {
   try { itens = r?.custo_tiny_json ? JSON.parse(r.custo_tiny_json) : []; } catch { return []; }
   const out: Unidade[] = [];
   const vistas = new Map<string, number>();
-  const somar = (sku: string | null, titulo: string | null, kit: string | null, qtd: number, custo: number | null) => {
+  const somar = (sku: string | null, titulo: string | null, kit: string | null, qtd: number, custo: number | null, idProduto: string | null = null) => {
     const n = Math.max(1, Math.min(MAX_UNIDADES, Math.round(qtd) || 1));
     for (let i = 0; i < n && out.length < MAX_UNIDADES; i++) {
       const base = (sku || titulo || "item").slice(0, 60);
       const k = (vistas.get(base) ?? 0) + 1;
       vistas.set(base, k);
-      out.push({ chave: `${base}#${k}`, sku, titulo, kit, custo });
+      out.push({ chave: `${base}#${k}`, sku, titulo, kit, custo, idProduto });
     }
   };
   for (const it of Array.isArray(itens) ? itens : []) {
     const comps = Array.isArray(it?.componentes) ? it.componentes : [];
-    if (comps.length) for (const c of comps) somar(c.sku ?? null, c.titulo ?? null, it.sku ?? it.titulo ?? null, Number(c.qtd) || 1, typeof c.unitario === "number" ? c.unitario : null);
-    else somar(it?.sku ?? null, it?.titulo ?? null, null, Number(it?.qtd) || 1, typeof it?.unitario === "number" ? it.unitario : null);
+    if (comps.length) for (const c of comps) somar(c.sku ?? null, c.titulo ?? null, it.sku ?? it.titulo ?? null, Number(c.qtd) || 1, typeof c.unitario === "number" ? c.unitario : null, c.id ? String(c.id) : null);
+    else somar(it?.sku ?? null, it?.titulo ?? null, null, Number(it?.qtd) || 1, typeof it?.unitario === "number" ? it.unitario : null, it?.id ? String(it.id) : null);
   }
   return out;
 }
 
-function estadosDe(json: string | null): Record<string, EstadoUnidade> {
+export function estadosDe(json: string | null): Record<string, EstadoUnidade> {
   try { const v = json ? JSON.parse(json) : {}; return v && typeof v === "object" ? v : {}; } catch { return {}; }
 }
 
@@ -336,10 +351,63 @@ export function perdaPelasUnidades(unidades: Unidade[], estados: Record<string, 
   return total;
 }
 
+// ---------- Devolução parcial (v1.29.0) ----------
+/**
+ * Sugestão de quais unidades voltam, pela devolução do ML: todas na devolução total (ou entrega que voltou);
+ * na parcial, as N primeiras quando o pedido no Tiny é um produto só (sem kit) com a mesma quantidade do ML.
+ * null quando não dá para saber.
+ */
+export function sugestaoDeItens(unidades: Unidade[], d: { origem?: string | null; ml_subtype?: string | null; qtd_ml?: number | null; qtd_ml_total?: number | null }):
+  { estados: Record<string, EstadoUnidade>; texto: string } | null {
+  if (!unidades.length) return null;
+  const todas = (texto: string) => ({ estados: Object.fromEntries(unidades.map((u) => [u.chave, "devolvida" as EstadoUnidade])), texto });
+  const qtd = d.qtd_ml ?? null;
+  const total = d.qtd_ml_total ?? null;
+  if (d.origem === "entrega") return todas("o pacote inteiro voltou");
+  if (qtd != null && total != null && qtd > 0 && qtd < total) {
+    const umProduto = unidades.every((u) => !u.kit && (u.sku ?? u.titulo) === (unidades[0].sku ?? unidades[0].titulo));
+    if (!umProduto || unidades.length !== total) return null;
+    return { estados: Object.fromEntries(unidades.map((u, i) => [u.chave, (i < qtd ? "devolvida" : "nao_devolvida") as EstadoUnidade])), texto: `o comprador devolve ${qtd} de ${total} un.` };
+  }
+  if (d.ml_subtype === "return_total" || (qtd != null && total != null && qtd > 0 && qtd >= total)) return todas("devolução total");
+  return null;
+}
+
+/** Pré-marca os itens da devolução uma vez, quando ainda ninguém marcou e o ML diz quantos voltam. */
+export function preMarcarItens(ocId: number): void {
+  const d = db.prepare("SELECT id, origem, ml_subtype, qtd_ml, qtd_ml_total, itens_json, pre_marcado FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as any | undefined;
+  if (!d || d.itens_json || d.pre_marcado) return;
+  const s = sugestaoDeItens(unidadesDoPedido(ocId), d);
+  if (!s) return;
+  db.transaction(() => {
+    db.prepare("UPDATE devolucoes SET itens_json = ?, pre_marcado = ? WHERE id = ? AND itens_json IS NULL").run(JSON.stringify(s.estados), s.texto, d.id);
+    db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)")
+      .run(ocId, `Itens da devolução pré-marcados pelo Mercado Livre (${s.texto}). Confira na Conferência.`, "Sistema");
+  })();
+}
+
+export type EstoqueLancado = Record<string, { em: string; id: string; por: string }>;
+export function estoqueDe(json: string | null): EstoqueLancado {
+  try { const v = json ? JSON.parse(json) : {}; return v && typeof v === "object" ? v : {}; } catch { return {}; }
+}
+
+/** Unidades que voltaram em bom estado e ainda não tiveram a entrada no estoque do Tiny. Pedido de uma unidade só,
+ *  sem marcação por unidade: vale a conferência do produto ("Voltou em bom estado"). */
+export function unidadesParaEstoque(unidades: Unidade[], estados: Record<string, string>, conferencia: string | null, lancado: EstoqueLancado): Unidade[] {
+  const algumaMarcada = unidades.some((u) => estados[u.chave] === "ok" || UNIDADE_COM_PERDA.has(estados[u.chave] ?? ""));
+  const boas = algumaMarcada ? unidades.filter((u) => estados[u.chave] === "ok")
+    : conferencia === "ok" ? unidades.filter((u) => estados[u.chave] !== "nao_devolvida") : [];
+  return boas.filter((u) => !lancado[u.chave]);
+}
+
 // ---------- Apresentação ----------
 export function devolucaoDa(ocId: number): any | null {
+  preMarcarItens(ocId);
   const d = db.prepare("SELECT * FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as any | undefined;
   if (!d) return null;
+  const unidades = unidadesDoPedido(ocId);
+  const est = estadosDe(d.itens_json);
+  const lancado = estoqueDe(d.estoque_json);
   const oc = db.prepare("SELECT pedido FROM ocorrencias WHERE id = ?").get(ocId) as { pedido: string } | undefined;
   let acoes: string[] = [];
   try { acoes = JSON.parse(d.acoes_json ?? "[]"); } catch { /* ignora */ }
@@ -360,7 +428,12 @@ export function devolucaoDa(ocId: number): any | null {
     conferenciaObs: d.conferencia_obs,
     conferidaPor: d.conferida_por,
     conferidaEm: d.conferida_em,
-    unidades: (() => { const est = estadosDe(d.itens_json); return unidadesDoPedido(ocId).map((u) => ({ ...u, estado: est[u.chave] ?? null })); })(),
+    unidades: unidades.map((u) => ({ ...u, estado: est[u.chave] ?? null, estoqueEm: lancado[u.chave]?.em ?? null })),
+    // v1.29.0: itens pré-marcados pelo ML e entrada no estoque do Tiny
+    preMarcado: d.pre_marcado ?? null,
+    qtdMl: d.qtd_ml ?? null, qtdMlTotal: d.qtd_ml_total ?? null,
+    paraEstoque: unidadesParaEstoque(unidades, est, d.conferencia, lancado).length,
+    estoqueLancado: Object.keys(lancado).length,
     custos: {
       frete: reais(d.frete_centavos), freteOrigem: d.frete_origem, freteMl: reais(d.frete_ml_centavos ?? null),
       perda: reais(d.perda_centavos), perdaOrigem: d.perda_origem, outros: reais(d.outros_centavos),

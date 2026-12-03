@@ -19,16 +19,18 @@ export type TinyResultado =
     };
 
 /** Chamada à API v2. Devolve `retorno`, ou null quando o Tiny diz que não há registros. */
-async function chamar(endpoint: string, params: Record<string, string>): Promise<any | null> {
+async function chamar(endpoint: string, params: Record<string, string>, metodo: "GET" | "POST" = "GET"): Promise<any | null> {
   const url = new URL(`${config.tinyBaseUrl}/${endpoint}`);
-  url.searchParams.set("token", config.tinyToken);
-  url.searchParams.set("formato", "json");
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  const corpo = new URLSearchParams({ token: config.tinyToken, formato: "json", ...params });
+  if (metodo === "GET") for (const [k, v] of corpo) url.searchParams.set(k, v);
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch(url, { signal: ctrl.signal });
+    // v1.29.0: POST para gravar (entrada de estoque), com os parâmetros no corpo
+    const res = metodo === "POST"
+      ? await fetch(url, { method: "POST", body: corpo, headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctrl.signal })
+      : await fetch(url, { signal: ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json: any = await res.json();
     const retorno = json?.retorno;
@@ -203,11 +205,13 @@ async function custoUnitario(id: string, nivel = 0): Promise<number | null> {
 }
 
 /** Componente de um kit, já multiplicado pela quantidade do item no pedido (v1.20.0). */
-export interface ComponenteKit { sku: string | null; titulo: string | null; qtd: number; unitario: number | null }
+export interface ComponenteKit { sku: string | null; titulo: string | null; qtd: number; unitario: number | null; id?: string | null }
 /** `origem: "ficha"` quando o custo veio da ficha de lucro do ml-analytics (sem o campo, veio do Tiny). */
 export interface CustoItem {
   sku: string | null; titulo: string | null; qtd: number; unitario: number | null; total: number | null; origem?: "ficha";
   componentes?: ComponenteKit[];
+  /** v1.29.0: id do produto no Tiny, para lançar a entrada no estoque quando a unidade volta boa */
+  id?: string | null;
 }
 
 /** Componentes do kit no cadastro do Tiny (v1.20.0), para conferir a devolução unidade por unidade. Kit sem componentes devolve []. */
@@ -225,6 +229,7 @@ async function componentesDoKit(id: string, qtdItem: number): Promise<Componente
       titulo: comp?.nome ? String(comp.nome) : k?.descricao ? String(k.descricao) : null,
       qtd: (num(k?.quantidade) ?? 1) * qtdItem,
       unitario: cu == null ? null : Math.round(cu * 100) / 100,
+      id: idc,
     });
   }
   return out;
@@ -251,6 +256,7 @@ export async function custosDoPedido(idPedido: string): Promise<CustoPedido> {
       unitario: unitario == null ? null : Math.round(unitario * 100) / 100,
       total: unitario == null ? null : Math.round(unitario * qtd * 100) / 100,
       ...(ficha != null ? { origem: "ficha" as const } : {}),
+      id,
     });
     if (id) {
       const comps = await componentesDoKit(id, qtd).catch(() => []);
@@ -259,4 +265,23 @@ export async function custosDoPedido(idPedido: string): Promise<CustoPedido> {
   }
   const total = out.length && !faltando.length ? Math.round(out.reduce((t, i) => t + (i.total ?? 0), 0) * 100) / 100 : null;
   return { itens: out, total, faltando };
+}
+
+// ---------- Entrada no estoque (v1.29.0) ----------
+/** Id do produto no Tiny pelo código (SKU), com o código exato. null se não achar. */
+export async function idProdutoPorSku(sku: string): Promise<string | null> {
+  const r = await chamar("produtos.pesquisa.php", { pesquisa: sku });
+  const lista: any[] = (r?.produtos ?? []).map((x: any) => x?.produto ?? x);
+  const alvo = sku.trim().toUpperCase();
+  const p = lista.find((x) => String(x?.codigo ?? "").trim().toUpperCase() === alvo);
+  return p?.id != null && String(p.id) !== "" ? String(p.id) : null;
+}
+
+/** Lança uma entrada (tipo "E") no estoque do produto. Lança erro com a mensagem do Tiny se não gravar. */
+export async function lancarEntradaEstoque(idProduto: string, quantidade: number, observacoes: string): Promise<{ saldo: number | null }> {
+  const estoque = { estoque: { idProduto, tipo: "E", quantidade: String(quantidade), observacoes: observacoes.slice(0, 200) } };
+  const r = await chamar("produto.atualizar.estoque.php", { estoque: JSON.stringify(estoque) }, "POST");
+  const reg = (r?.registros ?? []).map((x: any) => x?.registro ?? x)[0];
+  if (reg && reg.status && String(reg.status).toUpperCase() !== "OK") throw new Error(JSON.stringify(reg.erros ?? reg));
+  return { saldo: num(reg?.saldoEstoque) };
 }
