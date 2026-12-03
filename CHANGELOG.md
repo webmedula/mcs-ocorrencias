@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.28.1 — 2026-12-02
+
+- **Os cartões por desfecho vão para a aba Devoluções.** Correção da v1.28.0: os cartões do topo da aba Devoluções (antes Aguardando liberação, Em trânsito, Recebida a conferir, Em contestação e Não chegou) passam a ser um por desfecho do caso: Sem desfecho e os do Mercado Livre (Em análise, Abrir chat com o Mercado Livre, Disputa ganha, Disputa perdida, Finalizado sem disputa) sempre, e os outros quando têm casos. Clicar filtra a lista; o status da devolução continua no seletor.
+- **A aba Ocorrências volta aos cartões por status** (Nova, Em análise, Aguardando cliente, Resolvida), como antes da v1.28.0. O nome "Abrir chat com o Mercado Livre" continua.
+
 ## v1.28.0 — 2026-12-02
 
 - **Cartões do topo por desfecho.** Os cartões de contagem do painel (antes Nova, Em análise, Aguardando cliente e Resolvida) passam a ser um por desfecho: Sem desfecho e os do Mercado Livre (Em análise, Abrir chat com o Mercado Livre, Disputa ganha, Disputa perdida, Finalizado sem disputa) sempre, e os outros desfechos quando têm casos. Clicar filtra a lista; clicar de novo tira o filtro. O cartão "Aguardando retorno do ML" continua. O filtro de status segue no seletor da lista.
