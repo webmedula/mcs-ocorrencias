@@ -279,3 +279,9 @@ fieldset.unidades .unidade small { color: var(--suave); font-weight: 400; }
   padding: 10px 0; margin-top: 8px; background: var(--card); border-top: 1px solid var(--borda); }
 .salvar-rodape .msg-ok { margin: 0; }
 .salvar-rodape button { width: auto; min-width: 140px; }
+
+/* v1.28.2: menu lateral com todos os sistemas da MCS (mcs-menu.js). O logo vai para o menu. */
+body.mcs-com-lateral .marca-painel .logo { display: none; }
+body.mcs-com-lateral .titulo-painel { padding-left: 0; border-left: 0; font-size: 1.2rem; }
+body.mcs-com-lateral .topo .in.largo { justify-content: flex-start; }
+body.mcs-com-lateral #menu { margin-left: auto; }

@@ -1,0 +1,216 @@
+/* =====================================================================
+   Padrão visual MCS Brasil — v1.0.0
+   Mesmo arquivo em todos os sistemas internos (Central de Ocorrências,
+   Análise de Mercado, Pedidos & NF / Etiquetas, Bot de perguntas,
+   Backup Tiny, Recriação de anúncios). Base: identidade da Central de
+   Ocorrências (atendimento.mcs.ind.br).
+
+   Como usar numa página:
+     <link rel="icon" type="image/png" href="/favicon.png">
+     <link rel="stylesheet" href="/mcs-tema.css">     (ANTES do <style> da página)
+     <header class="mcs-topo">
+       <a class="mcs-logo" href="/"><img src="/logo.png" alt="MCS Brasil"></a>
+       <span class="mcs-sistema">Nome do sistema <small>v1</small></span>
+       <nav class="mcs-menu">...</nav>
+       <div class="mcs-topo-dir">...</div>
+     </header>
+
+   Para mudar a cara de TODOS os sistemas, mude só as variáveis abaixo
+   (e copie este arquivo para os outros repositórios).
+   ===================================================================== */
+
+@font-face { font-family: "DM Sans"; font-weight: 400; font-display: swap; src: url("/fonts/dm-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 500; font-display: swap; src: url("/fonts/dm-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 700; font-display: swap; src: url("/fonts/dm-sans-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Bricolage Grotesque"; font-weight: 600; font-display: swap; src: url("/fonts/bricolage-grotesque-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Bricolage Grotesque"; font-weight: 700; font-display: swap; src: url("/fonts/bricolage-grotesque-latin-700-normal.woff2") format("woff2"); }
+
+:root {
+  /* Marca */
+  --mcs-laranja: #f55000;        /* laranja do logo: destaques, barras, foco */
+  --mcs-marca: #c73e00;          /* botões e links (texto branco passa no contraste) */
+  --mcs-marca-escura: #9e3000;   /* hover */
+  --mcs-marca-clara: #ffede2;    /* aba ativa, fundos de destaque */
+
+  /* Superfícies e texto */
+  --mcs-fundo: #f6f1ec;
+  --mcs-cartao: #ffffff;
+  --mcs-cartao-2: #faf6f2;       /* cartão dentro de cartão, cabeçalho de tabela */
+  --mcs-texto: #231a15;
+  --mcs-suave: #6b5e56;
+  --mcs-borda: #eadfd6;
+  --mcs-campo: #d9cabd;          /* borda de campos e botões secundários */
+
+  /* Situações (texto escuro sobre fundo claro) */
+  --mcs-ok: #1e7d4f;      --mcs-ok-claro: #e3f4ea;
+  --mcs-aviso: #8a5a00;   --mcs-aviso-claro: #fff1cc;
+  --mcs-erro: #b3261e;    --mcs-erro-claro: #fdecea;
+  --mcs-info: #1f4a85;    --mcs-info-claro: #e3ecf8;
+
+  /* Forma */
+  --mcs-raio: 14px;
+  --mcs-raio-p: 8px;
+  --mcs-sombra: 0 1px 2px rgba(35, 26, 21, .05);
+  --mcs-fonte: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --mcs-titulo: "Bricolage Grotesque", "DM Sans", system-ui, sans-serif;
+
+  /* Nomes antigos usados pelos painéis (para não reescrever cada página) */
+  --bg: var(--mcs-fundo);
+  --panel: var(--mcs-cartao);
+  --panel-2: var(--mcs-cartao-2);
+  --border: var(--mcs-borda);
+  --text: var(--mcs-texto);
+  --text-dim: var(--mcs-suave);
+  --accent: var(--mcs-marca);
+  --accent-2: var(--mcs-marca-escura);
+  --green: var(--mcs-ok);
+  --red: var(--mcs-erro);
+  --yellow: var(--mcs-aviso);
+}
+
+/* Base */
+html { color-scheme: light; accent-color: var(--mcs-marca); }
+body {
+  margin: 0;
+  font-family: var(--mcs-fonte);
+  background: var(--mcs-fundo);
+  color: var(--mcs-texto);
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--mcs-laranja) 50%, transparent); outline-offset: 2px; }
+::selection { background: var(--mcs-marca-clara); }
+
+/* ---------- Topo padrão (logo + nome do sistema + menu) ---------- */
+.mcs-topo {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap;
+  padding: 10px 24px;
+  background: #fff;
+  border-bottom: 1px solid var(--mcs-borda);
+  box-shadow: inset 0 3px 0 var(--mcs-laranja);
+}
+.mcs-topo .mcs-logo { display: block; line-height: 0; flex: none; }
+.mcs-topo .mcs-logo img { height: 36px; width: auto; display: block; }
+.mcs-topo .mcs-sistema {
+  font-family: var(--mcs-titulo); font-weight: 600; font-size: 1.05rem; color: var(--mcs-texto);
+  padding-left: 16px; border-left: 1px solid var(--mcs-borda); line-height: 1.2; white-space: nowrap;
+}
+.mcs-topo .mcs-sistema small { font-family: var(--mcs-fonte); font-weight: 500; font-size: .75rem; color: var(--mcs-suave); margin-left: 6px; }
+.mcs-menu { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.mcs-menu > a, .mcs-menu > button, .mcs-aba {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; padding: 0 12px; border-radius: 10px;
+  background: transparent; border: 0; color: var(--mcs-texto);
+  font: 500 14px/1 var(--mcs-fonte); text-decoration: none; cursor: pointer;
+}
+.mcs-menu > a:hover, .mcs-menu > button:hover, .mcs-aba:hover { background: var(--mcs-fundo); color: var(--mcs-texto); }
+.mcs-menu > .ativo, .mcs-menu > [aria-current="page"], .mcs-aba.ativo {
+  background: var(--mcs-marca-clara); color: var(--mcs-marca-escura); font-weight: 700;
+}
+.mcs-topo-dir { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--mcs-suave); }
+
+/* ---------- Peças reutilizáveis ---------- */
+.mcs-cartao { background: var(--mcs-cartao); border: 1px solid var(--mcs-borda); border-radius: var(--mcs-raio); padding: 18px 20px; box-shadow: var(--mcs-sombra); }
+.mcs-titulo { font-family: var(--mcs-titulo); font-weight: 700; letter-spacing: -.01em; }
+
+.mcs-btn, button.mcs-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1.5px solid transparent;
+  background: var(--mcs-marca); color: #fff; font: 700 13px/1 var(--mcs-fonte); cursor: pointer; text-decoration: none;
+}
+.mcs-btn:hover { background: var(--mcs-marca-escura); color: #fff; }
+.mcs-btn.sec { background: #fff; color: var(--mcs-texto); border-color: var(--mcs-campo); }
+.mcs-btn.sec:hover { background: var(--mcs-fundo); }
+
+.mcs-selo { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; background: var(--mcs-cartao-2); color: var(--mcs-suave); border: 1px solid var(--mcs-borda); }
+.mcs-selo.ok { background: var(--mcs-ok-claro); color: var(--mcs-ok); border-color: transparent; }
+.mcs-selo.aviso { background: var(--mcs-aviso-claro); color: var(--mcs-aviso); border-color: transparent; }
+.mcs-selo.erro { background: var(--mcs-erro-claro); color: var(--mcs-erro); border-color: transparent; }
+.mcs-selo.info { background: var(--mcs-info-claro); color: var(--mcs-info); border-color: transparent; }
+
+.mcs-kpi { background: var(--mcs-cartao); border: 1px solid var(--mcs-borda); border-top: 4px solid var(--mcs-laranja); border-radius: var(--mcs-raio); padding: 12px 16px; }
+.mcs-kpi b { display: block; font-family: var(--mcs-titulo); font-size: 1.9rem; line-height: 1.15; }
+
+@media (max-width: 720px) {
+  .mcs-topo { position: static; padding: 8px 14px; gap: 8px 12px; }
+  .mcs-topo .mcs-logo img { height: 28px; }
+  .mcs-topo .mcs-sistema { font-size: .95rem; padding-left: 12px; }
+  .mcs-topo-dir { margin-left: 0; width: 100%; }
+}
+@media print { .mcs-topo { position: static; box-shadow: none; } }
+
+/* ---------- Menu lateral com todos os sistemas (montado por /mcs-menu.js) ---------- */
+:root { --mcs-lateral: 248px; --mcs-lateral-fechada: 68px; }
+.mcs-lateral {
+  position: fixed; inset: 0 auto 0 0; z-index: 40; width: var(--mcs-lateral);
+  display: flex; flex-direction: column;
+  background: #fff; border-right: 1px solid var(--mcs-borda);
+  box-shadow: inset 0 3px 0 var(--mcs-laranja);
+  font-family: var(--mcs-fonte);
+  transition: width .18s ease, transform .2s ease;
+}
+.mcs-lat-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 14px 10px 18px; }
+.mcs-lat-logo { display: block; line-height: 0; }
+.mcs-lat-logo img { height: 32px; width: auto; display: block; }
+.mcs-lat-recolher, .mcs-abrir-menu {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 34px; height: 34px; padding: 0; border-radius: 8px; border: 0;
+  background: transparent; color: var(--mcs-suave); cursor: pointer;
+}
+.mcs-lat-recolher:hover, .mcs-abrir-menu:hover { background: var(--mcs-fundo); color: var(--mcs-texto); }
+.mcs-ic { width: 18px; height: 18px; flex: none; }
+.mcs-lat-nav { flex: 1; overflow-y: auto; padding: 4px 10px 12px; }
+.mcs-lat-grupo {
+  margin: 16px 10px 6px; font: 700 10.5px/1 var(--mcs-fonte); letter-spacing: .12em;
+  text-transform: uppercase; color: #a3958b; white-space: nowrap;
+}
+.mcs-lat-item {
+  display: flex; align-items: center; gap: 11px; min-height: 38px; padding: 0 10px; margin: 1px 0;
+  border-radius: 9px; color: var(--mcs-texto); text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+.mcs-lat-item .mcs-ic { color: var(--mcs-suave); }
+.mcs-lat-item:hover { background: var(--mcs-fundo); color: var(--mcs-texto); }
+.mcs-lat-item.ativo { background: var(--mcs-marca-clara); color: var(--mcs-marca-escura); font-weight: 700; }
+.mcs-lat-item.ativo .mcs-ic { color: var(--mcs-marca); }
+.mcs-lat-item.sem-link { opacity: .5; cursor: default; }
+.mcs-lat-secoes { margin: 2px 0 8px 19px; padding-left: 12px; border-left: 2px solid var(--mcs-marca-clara); display: flex; flex-direction: column; gap: 1px; }
+.mcs-lat-sub {
+  display: block; width: 100%; text-align: left; min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--mcs-suave); font: 500 13.5px/1 var(--mcs-fonte); cursor: pointer; white-space: nowrap;
+}
+.mcs-lat-sub:hover { background: var(--mcs-fundo); color: var(--mcs-texto); }
+.mcs-lat-sub.ativo { color: var(--mcs-marca-escura); font-weight: 700; background: transparent; box-shadow: inset 2px 0 0 var(--mcs-laranja); border-radius: 0 8px 8px 0; margin-left: -14px; padding-left: 24px; width: calc(100% + 14px); }
+.mcs-lat-pe { padding: 12px 18px 16px; border-top: 1px solid var(--mcs-borda); color: #a3958b; font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+.mcs-lat-fundo { display: none; }
+.mcs-abrir-menu { display: none; }
+
+body.mcs-com-lateral { padding-left: var(--mcs-lateral); transition: padding-left .18s ease; }
+body.mcs-com-lateral .mcs-topo .mcs-logo { display: none; }
+body.mcs-com-lateral .mcs-topo .mcs-sistema { padding-left: 0; border-left: 0; font-size: 1.2rem; }
+body.mcs-com-lateral .mcs-topo { box-shadow: none; }
+body:not(.mcs-lateral-recolhida) .mcs-abas-no-menu, body:not(.mcs-lateral-recolhida) .mcs-aba-no-menu { display: none !important; }
+
+/* recolhido: só os ícones */
+body.mcs-lateral-recolhida { padding-left: var(--mcs-lateral-fechada); }
+body.mcs-lateral-recolhida .mcs-lateral { width: var(--mcs-lateral-fechada); }
+body.mcs-lateral-recolhida .mcs-lat-logo,
+body.mcs-lateral-recolhida .mcs-lat-txt,
+body.mcs-lateral-recolhida .mcs-lat-secoes,
+body.mcs-lateral-recolhida .mcs-lat-pe { display: none; }
+body.mcs-lateral-recolhida .mcs-lat-topo { justify-content: center; padding: 16px 0 10px; }
+body.mcs-lateral-recolhida .mcs-lat-grupo { height: 1px; margin: 12px 8px; background: var(--mcs-borda); font-size: 0; }
+body.mcs-lateral-recolhida .mcs-lat-item { justify-content: center; padding: 0; }
+
+/* celular e tela pequena: menu escondido, abre por cima */
+@media (max-width: 900px) {
+  body.mcs-com-lateral, body.mcs-lateral-recolhida { padding-left: 0; }
+  .mcs-lateral, body.mcs-lateral-recolhida .mcs-lateral { width: min(280px, 86vw); transform: translateX(-102%); box-shadow: none; }
+  body.mcs-lateral-recolhida .mcs-lat-logo, body.mcs-lateral-recolhida .mcs-lat-txt, body.mcs-lateral-recolhida .mcs-lat-secoes, body.mcs-lateral-recolhida .mcs-lat-pe { display: revert; }
+  body.mcs-lateral-aberta .mcs-lateral { transform: none; box-shadow: 0 10px 40px rgba(35,26,21,.25); }
+  body.mcs-lateral-aberta .mcs-lat-fundo { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(35,26,21,.35); }
+  .mcs-abrir-menu { display: inline-flex; margin-right: -4px; }
+  .mcs-abas-no-menu, .mcs-aba-no-menu { display: none !important; }
+  body.mcs-com-lateral .mcs-topo .mcs-sistema { font-size: 1.05rem; }
+}
+@media print { .mcs-lateral, .mcs-abrir-menu { display: none; } body.mcs-com-lateral { padding-left: 0; } }
+.mcs-lat-sub .contador, .mcs-lat-sub [class*="contador"] { margin-left: 6px; }
