@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.30.2 — 2026-12-04
+
+- **Etiqueta de devolução prevista entra na conta, como provisória.** Quando o faturamento ainda não mostra a tarifa de devolução e ninguém digitou o valor, a conta usa a prevista (mensagem do mediador ou custo do envio de volta no ML), como a tela da venda do ML já mostra, e fica "provisória" com o motivo. Quando a cobrança aparece no faturamento, passa a "confirmada". Se a devolução encerra sem cobrança, a prevista sai. Ex.: MCS-20261125-JYRCZW (ML: tarifa de devolução 19,58, total -33,29; a Central mostrava -13,71).
+- **Faturamento relido todo dia até a devolução fechar** (antes, com a devolução conferida, uma vez por semana).
+- **Tarifa de devolução lançada com o número do carrinho** (sem a venda) também entra na conta da venda.
+
 ## v1.30.1 — 2026-12-03
 
 - **Lista de Devoluções sem colunas escondidas.** O rastreio (código longo sem espaços) e nomes de comprador sem espaço agora quebram linha, e a coluna Custo volta a aparecer inteira com o caso aberto ao lado (com o menu lateral a lista ficou mais estreita e cortava as colunas).

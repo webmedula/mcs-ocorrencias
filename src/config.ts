@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.30.1",
+  version: "1.30.2",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -26,7 +26,7 @@ export const config = {
   // Tiny (API v2 por token). Vazio = integração desligada.
   tinyToken: env.TINY_TOKEN ?? "",
   tinyBaseUrl: env.TINY_BASE_URL ?? "https://api.tiny.com.br/api2",
-  // v1.30.1: natureza de operação da nota de entrada de devolução (id cadastrado no Tiny); vazio = pelo nome
+  // v1.30.2: natureza de operação da nota de entrada de devolução (id cadastrado no Tiny); vazio = pelo nome
   tinyNaturezaDevolucaoId: env.TINY_NATUREZA_DEVOLUCAO_ID ?? "",
   tinyNaturezaDevolucao: env.TINY_NATUREZA_DEVOLUCAO ?? "Devolução de venda",
   // Custo do produto na conta da venda (v1.10.0): "custo" = preço de custo do cadastro; "medio" = custo médio
