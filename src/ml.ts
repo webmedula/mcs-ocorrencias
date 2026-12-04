@@ -605,8 +605,15 @@ export async function atualizarContaAgora(oc: { id: number; pedido: string }): P
   const c = conexao();
   if (!c) throw new MlErro(409, "Mercado Livre não conectado.");
   await atualizarConta(oc.id, oc.pedido, c.user_id);
-  // v1.26.0: o faturamento da venda (limite de 5 por minuto no ML) segue em segundo plano
-  void atualizarFaturamentoDaVenda(oc.id, oc.pedido).catch((e) => console.error(`[conta] faturamento do pedido ${oc.pedido}: ${e?.message}`));
+  await faturamentoAgora(oc);
+}
+
+/** v1.30.4: o botão espera o faturamento da venda (até 25 s, por causa do limite de 5 consultas por minuto no ML).
+ *  Antes ele seguia em segundo plano e a tela recarregava antes de chegar, então os valores pareciam não mudar.
+ *  Se passar do tempo, termina em segundo plano e aparece na próxima abertura do caso. */
+async function faturamentoAgora(oc: { id: number; pedido: string }): Promise<void> {
+  const p = atualizarFaturamentoDaVenda(oc.id, oc.pedido).catch((e) => console.error(`[conta] faturamento do pedido ${oc.pedido}: ${e?.message}`));
+  await Promise.race([p, new Promise((r) => setTimeout(r, 25_000))]);
 }
 
 /** Reconsulta a conta de algumas ocorrências do ML por rodada (dinheiro ainda retido, ou conta antiga/inexistente). */
@@ -628,12 +635,14 @@ export async function atualizarOcorrenciaMl(oc: any): Promise<void> {
   const c = conexao();
   if (!c) throw new MlErro(409, "Mercado Livre não conectado.");
   // v1.23.0: pacote que voltou sem reclamação (entrega não realizada): só conta da venda e custo
-  if (!oc.ml_claim_id) { await atualizarConta(oc.id, oc.pedido, c.user_id); await atualizarCustoTiny(oc.id); return; }
+  if (!oc.ml_claim_id) { await atualizarConta(oc.id, oc.pedido, c.user_id); await atualizarCustoTiny(oc.id); if (oc.pedido) await faturamentoAgora(oc); return; }
   const claim = await ml(`/post-purchase/v1/claims/${encodeURIComponent(String(oc.ml_claim_id))}`);
   await processarClaim(claim, c.user_id);
   await sincronizarDevolucao(oc.id, claim, c.user_id, true);
   await atualizarConta(oc.id, oc.pedido, c.user_id);
   await atualizarCustoTiny(oc.id);
+  // v1.30.4: o botão da devolução também relê o faturamento (tarifa de devolução, cancelamentos de tarifa)
+  if (oc.pedido) await faturamentoAgora(oc);
 }
 
 /** Diagnóstico (v1.8.1): tudo que o ML entrega sobre o dinheiro de um pedido, sem tratamento.

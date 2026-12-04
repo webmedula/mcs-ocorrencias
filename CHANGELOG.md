@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.30.4 — 2026-12-04
+
+- **"Atualizar do Mercado Livre" agora traz os valores do faturamento.** O botão da conta da venda lia o faturamento em segundo plano, e a tela recarregava antes de ele chegar, então os valores pareciam não mudar. O botão da devolução nem lia o faturamento. Agora os dois esperam o faturamento da venda (até 25 s, por causa do limite de 5 consultas por minuto no ML) antes de recarregar. Se passar disso, termina em segundo plano e aparece na próxima vez que o caso for aberto.
+
+## v1.30.3 — 2026-12-04
+
+- **Devolução parcial: "ficou com o comprador" escrito na tela.** No quadro Produto do pedido, a unidade desmarcada agora aparece como "ficou com o comprador", e o texto explica que isso não é perda da MCS. Na Conferência, a linha "Fora da devolução" virou "Ficou com o comprador (fora da devolução, não é perda)", e a dica explica a diferença para "Não voltou" (o que deveria ter voltado e não veio, que conta como Produto perdido). A conta não muda: a unidade desmarcada já entrava como "Produto que ficou com o comprador" desde a v1.29.0.
+
 ## v1.30.2 — 2026-12-04
 
 - **Etiqueta de devolução prevista entra na conta, como provisória.** Quando o faturamento ainda não mostra a tarifa de devolução e ninguém digitou o valor, a conta usa a prevista (mensagem do mediador ou custo do envio de volta no ML), como a tela da venda do ML já mostra, e fica "provisória" com o motivo. Quando a cobrança aparece no faturamento, passa a "confirmada". Se a devolução encerra sem cobrança, a prevista sai. Ex.: MCS-20261125-JYRCZW (ML: tarifa de devolução 19,58, total -33,29; a Central mostrava -13,71).
