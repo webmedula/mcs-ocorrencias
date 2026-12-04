@@ -160,7 +160,9 @@ export interface LinhaFat { detail_id: string; tipo: string; subtipo: string | n
 export interface ContaMl {
   preco: number; tarifa: number; envio: number; etiqueta: number | null; outrasCobrancas: number;
   produtoDevolvido: number; freteCompradorDevolvido: number; tarifaCancelada: number; envioCancelado: number;
-  cancelamentos: number; total: number; outrosCreditos: number; reembolsoCoberto: number;
+  cancelamentos: number; total: number; outrosCreditos: number; reembolsoCoberto: number; tarifaRecobrada: number;
+  /** v1.30.8: lançamentos do faturamento que a Central não sabe classificar (entram em "outras cobranças" ou "outros créditos") */
+  naoReconhecidos: string[];
   liberado: boolean | null; liberacao: string | null; status: string | null;
 }
 
@@ -181,9 +183,12 @@ export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
     for (const ch of p.cobrancas) {
       const k = tipoCobranca(ch);
       if (!k) continue;
-      if (k === "envio") { envioPag += ch.valor; envioEst += ch.estornado; }
-      else if (k === "tarifa") { tarifa += ch.valor; tarifaEst += ch.estornado; }
-      else { outras += ch.valor; outrasEst += ch.estornado; }
+      // v1.30.7: no reembolso coberto pelo ML, o estorno das cobranças faz parte do reembolso que o ML pagou ao comprador:
+      // não volta para a MCS (ex.: venda 2000019302236556: tarifa 6,97 "estornada" no pagamento e total 23,63 no ML)
+      const est = coberto ? 0 : ch.estornado;
+      if (k === "envio") { envioPag += ch.valor; envioEst += est; }
+      else if (k === "tarifa") { tarifa += ch.valor; tarifaEst += est; }
+      else { outras += ch.valor; outrasEst += est; }
       naPag.push({ tipo: k, valor: ch.valor, usado: false });
     }
   }
@@ -195,19 +200,34 @@ export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
   const produtoDevolvido = reemb - freteCompradorDevolvido;
 
   const cobertas = new Set<string>();
-  const extras = new Map<string, { tipo: Tipo; valor: number; cancelado: boolean }>();
+  const extras = new Map<string, { tipo: Tipo; valor: number; cancelado: boolean; recobranca?: boolean }>();
+  // v1.30.7: cobrança do pagamento que o faturamento cancelou depois (lançamento de cancelamento ligado a ela)
+  const anuladas = new Set(lanc.filter((l) => l.valor_centavos < 0 && l.anula_id).map((l) => String(l.anula_id)));
+  const canceladasNaPag: { tipo: Tipo; valor: number; usada: boolean }[] = [];
   for (const l of lanc) {
     if (l.valor_centavos <= 0) continue;
     const k = tipoLancamento(l);
     if (!k) { cobertas.add(l.detail_id); continue; }
     const kp: Tipo = k === "etiqueta" ? "envio" : k;
     const m = naPag.find((x) => !x.usado && x.tipo === kp && Math.abs(x.valor - l.valor_centavos) <= 1);
-    if (m) { m.usado = true; cobertas.add(l.detail_id); continue; }
-    if (l.debitado === 1 && k !== "etiqueta") { cobertas.add(l.detail_id); continue; }
+    if (m) {
+      m.usado = true; cobertas.add(l.detail_id);
+      if (anuladas.has(l.detail_id)) canceladasNaPag.push({ tipo: k, valor: l.valor_centavos, usada: false });
+      continue;
+    }
+    if (l.debitado === 1 && k !== "etiqueta") {
+      // v1.30.7: a mesma cobrança de novo, depois de o faturamento ter cancelado a do pagamento, é cobrança nova
+      // (ex.: venda 2000019302236556: tarifa cancelada em 30/11 e cobrada de novo em 04/12, quando o ML cobriu o reembolso)
+      const r = canceladasNaPag.find((x) => !x.usada && x.tipo === k && Math.abs(x.valor - l.valor_centavos) <= 1);
+      if (r) { r.usada = true; extras.set(l.detail_id, { tipo: k, valor: l.valor_centavos, cancelado: false, recobranca: true }); continue; }
+      cobertas.add(l.detail_id); continue;
+    }
     extras.set(l.detail_id, { tipo: k, valor: l.valor_centavos, cancelado: false });
   }
-  const soma = (k: Tipo) => [...extras.values()].filter((e) => e.tipo === k).reduce((t, e) => t + e.valor, 0);
+  const soma = (k: Tipo) => [...extras.values()].filter((e) => e.tipo === k && !e.recobranca).reduce((t, e) => t + e.valor, 0);
+  const tarifaRecobrada = [...extras.values()].filter((e) => e.recobranca && !e.cancelado).reduce((t, e) => t + e.valor, 0);
   let cancTarifa = 0, cancEnvio = 0, cancOutras = 0, outrosCreditos = 0;
+  const naoReconhecidos: string[] = [];
   for (const l of lanc) {
     if (l.valor_centavos >= 0) continue;
     const v = -l.valor_centavos;
@@ -222,7 +242,11 @@ export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
     if (alvo && !alvo.cancelado) {
       alvo.cancelado = true;
       if (alvo.tipo === "tarifa") cancTarifa += v; else if (alvo.tipo === "outro") cancOutras += v; else cancEnvio += v;
-    } else outrosCreditos += v;
+    } else { outrosCreditos += v; naoReconhecidos.push(`${l.descricao || "crédito"} (+${(v / 100).toFixed(2).replace(".", ",")})`); }
+  }
+  for (const [id, e] of extras) if (e.tipo === "outro" && !e.cancelado) {
+    const l = lanc.find((x) => x.detail_id === id);
+    naoReconhecidos.push(`${l?.descricao || "cobrança"} (-${(e.valor / 100).toFixed(2).replace(".", ",")})`);
   }
   const etiquetaFat = soma("etiqueta");
   const tarifaTotal = tarifa + soma("tarifa");
@@ -230,12 +254,13 @@ export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
   const outrasTotal = outras + soma("outro");
   const tarifaCancelada = tarifaEst + cancTarifa + outrasEst + cancOutras;
   const envioCancelado = envioCanceladoPag + cancEnvio;
-  const cancelamentos = -produtoDevolvido - freteCompradorDevolvido + tarifaCancelada + envioCancelado;
+  // A tarifa cobrada de novo aparece no ML dentro de "Cancelamentos" (negativa)
+  const cancelamentos = -produtoDevolvido - freteCompradorDevolvido + tarifaCancelada + envioCancelado - tarifaRecobrada;
   const total = preco - tarifaTotal - envioTotal - etiquetaFat - outrasTotal + cancelamentos;
   const lib = pags.map((p) => p.liberado);
   return {
     preco, tarifa: tarifaTotal, envio: envioTotal, etiqueta: [...extras.values()].some((e) => e.tipo === "etiqueta") ? etiquetaFat : null, outrasCobrancas: outrasTotal,
-    produtoDevolvido, freteCompradorDevolvido, tarifaCancelada, envioCancelado, cancelamentos, total, outrosCreditos, reembolsoCoberto,
+    produtoDevolvido, freteCompradorDevolvido, tarifaCancelada, envioCancelado, cancelamentos, total, outrosCreditos, reembolsoCoberto, tarifaRecobrada, naoReconhecidos,
     liberado: lib.length ? (lib.every((x) => x === true) ? true : lib.some((x) => x === false) ? false : null) : null,
     liberacao: pags.map((p) => p.liberacao).filter(Boolean).sort().pop() ?? null,
     status: pags[0]?.status ?? null,
@@ -618,7 +643,41 @@ export function custoQueFicou(ocId: number, itensJson: string | null): { centavo
   return { centavos: ficaram.reduce((t, u) => t + Math.round((u.custo ?? 0) * 100), 0), qtd: ficaram.length };
 }
 
+/** v1.30.8: "Conferir conta": o que pede um olho humano nesta conta, sem mudar nenhum valor. Vazio = nada a conferir. */
+export function motivosParaConferir(conta: any, criadoEm: string | null, agora = Date.now()): string[] {
+  const m: string[] = [];
+  if (!conta || conta.totalMl == null) return m;
+  const dias = criadoEm ? (agora - Date.parse(criadoEm.replace(" ", "T") + "Z")) / 86400_000 : 0;
+  if (Array.isArray(conta.naoReconhecidos) && conta.naoReconhecidos.length)
+    m.push(`lançamento do Mercado Livre que a Central não reconhece: ${conta.naoReconhecidos.join("; ")}`);
+  if (conta.oficial === false && dias > 7) m.push("conta estimada: o pagamento no Mercado Pago ainda não foi lido");
+  if (conta.oficial && conta.provisorio && dias > 45) m.push("conta ainda provisória mais de 45 dias depois da reclamação");
+  if (typeof conta.etiquetaDigitada === "number" && typeof conta.etiquetaCobrada === "number" && Math.abs(conta.etiquetaDigitada - conta.etiquetaCobrada) >= 0.01)
+    m.push(`etiqueta digitada (${conta.etiquetaDigitada.toFixed(2).replace(".", ",")}) diferente da cobrada pelo ML (${conta.etiquetaCobrada.toFixed(2).replace(".", ",")})`);
+  if (conta.custoTinyErro && conta.custoConta == null && conta.vendaDesfeita) m.push(`custo do produto no Tiny: ${conta.custoTinyErro}`);
+  return m;
+}
+
 export function contaDa(ocId: number): any | null {
+  const r = montarConta(ocId);
+  if (!r) return r;
+  const o = db.prepare("SELECT criado_em FROM ocorrencias WHERE id = ?").get(ocId) as { criado_em: string } | undefined;
+  return { ...r, conferir: motivosParaConferir(r, o?.criado_em ?? null) };
+}
+
+/** v1.30.8: casos do ML (últimos 120 dias) cuja conta pede conferência. Guardado por 1 minuto (a lista refaz cada conta). */
+let cacheConferir: { em: number; ids: number[] } | null = null;
+export function casosParaConferir(): number[] {
+  if (cacheConferir && Date.now() - cacheConferir.em < 60_000) return cacheConferir.ids;
+  const ids = (db.prepare(`SELECT o.id FROM ocorrencias o JOIN conta_venda c ON c.ocorrencia_id = o.id
+    WHERE o.anonimizada = 0 AND c.preco_centavos IS NOT NULL AND o.criado_em > datetime('now','-120 days')`).all() as { id: number }[])
+    .map((r) => r.id).filter((id) => { try { return (contaDa(id)?.conferir ?? []).length > 0; } catch { return false; } });
+  cacheConferir = { em: Date.now(), ids };
+  return ids;
+}
+export function limparCacheConferir() { cacheConferir = null; }
+
+function montarConta(ocId: number): any | null {
   const c = db.prepare("SELECT c.*, o.pedido FROM conta_venda c JOIN ocorrencias o ON o.id = c.ocorrencia_id WHERE c.ocorrencia_id = ?").get(ocId) as any | undefined;
   if (!c) return null;
   const envioVolta = (db.prepare("SELECT envio_id FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as { envio_id: string | null } | undefined)?.envio_id ?? null;
@@ -793,6 +852,8 @@ function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string
     outrosCreditos: reais(outrosCreditos), outrosCreditosOrigem: k.outrosCreditos >= (dev?.recuperado_centavos ?? 0) ? "faturamento" : "devolucao",
     reembolso: reais(k.produtoDevolvido + k.freteCompradorDevolvido),
     reembolsoCobertoMl: k.reembolsoCoberto ? reais(k.reembolsoCoberto) : null,
+    tarifaRecobrada: k.tarifaRecobrada ? reais(k.tarifaRecobrada) : null,
+    naoReconhecidos: k.naoReconhecidos, etiquetaDigitada: reais(freteDevolucao), etiquetaCobrada: reais(k.etiqueta),
     totalMl: reais(totalMl), resultado: reais(resultado),
     pagamentoStatus: k.status ?? out.pagamentoStatus,
     liberado: k.liberado ?? out.liberado, liberacaoEm: k.liberacao ?? out.liberacaoEm,

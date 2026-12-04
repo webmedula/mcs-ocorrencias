@@ -28,7 +28,7 @@ import { criarNotaDevolucao } from "./nf-devolucao.js";
 import { atualizarCustoTiny } from "./custo.js";
 import { periodoDe, reclamacoesDoPeriodo } from "./saude.js";
 import { paraTratarSql } from "./devolucoes.js";
-import { PENDENCIAS_ML, contaDa, diagnosticoEstornos, editarConta, sincronizarFaturamento, statusFaturamento, type PendenciaMl } from "./conta.js";
+import { PENDENCIAS_ML, casosParaConferir, contaDa, diagnosticoEstornos, editarConta, sincronizarFaturamento, statusFaturamento, type PendenciaMl } from "./conta.js";
 
 const uploadsDir = path.join(config.dataDir, "uploads");
 export const admin = express.Router();
@@ -720,12 +720,16 @@ admin.get("/devolucoes", (req, res) => {
   const pagina = Math.max(1, Number(req.query.pagina) || 1);
   const equipe = ehEquipe(req.ator!);
   // v1.22.2: o Atendimento (funcionário das devoluções) vê todas as devoluções "Para tratar", não só a própria fila
+  // v1.30.8: "Conferir conta" (só quem vê custos): desfecho=conferir lista os casos cuja conta pede conferência
+  const conferir = equipe ? null : casosParaConferir();
   const lista = listarDevolucoes({ status: String(req.query.status ?? ""), desfecho: String(req.query.desfecho ?? ""), q: String(req.query.q ?? ""),
-    vista: equipe ? "tratar" : String(req.query.vista ?? ""), pagina, porPagina: 25, filaDe: null });
+    vista: equipe ? "tratar" : String(req.query.vista ?? ""), pagina, porPagina: 25, filaDe: null,
+    conferir: !equipe && req.query.desfecho === "conferir" ? conferir : null });
   // v1.17.0: sem a coluna de custo para o Atendimento
   if (equipe) lista.itens = lista.itens.map((i: any) => ({ ...i, custo: null }));
   res.json({
     ...lista,
+    conferirConta: conferir ? conferir.length : null,
     conferencias: CONFERENCIAS,
   });
 });

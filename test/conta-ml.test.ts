@@ -22,6 +22,8 @@ describe("conta pelo ML: pagamento no Mercado Pago + faturamento por venda (v1.2
       expect((k.tarifa + k.outrasCobrancas) / 100).toBeCloseTo(f.esperado.tarifa, 2);
       expect((k.envio + (k.etiqueta ?? 0)) / 100).toBeCloseTo(f.esperado.envios, 2);
       expect(k.cancelamentos / 100).toBeCloseTo(f.esperado.cancelamentos, 2);
+      // v1.30.8: nas vendas reais conferidas, a Central reconhece todos os lançamentos (nada para "Conferir conta")
+      expect(k.naoReconhecidos).toEqual([]);
     });
   }
 
