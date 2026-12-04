@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.30.6 — 2026-12-04
+
+- **Sem etiqueta de devolução "prevista" na conta.** A v1.30.2 colocava na conta a etiqueta prevista (mensagem do mediador ou custo do envio de volta que o ML informa) enquanto o faturamento não cobrava. Isso criou cobrança que o ML não fez. Ex.: venda cancelada pelo ML em 19/11 (preço 436,94): a Central mostrava -123,30 de etiqueta prevista, e o total no ML é 0,00. Agora a conta da venda (com o pagamento do Mercado Pago lido) usa só o que o ML cobrou no faturamento ou o que a equipe digitou. O valor que o ML informa continua aparecendo como informação, fora do total.
+- **Conferência relê o ML.** Ao salvar a conferência da devolução, a Central lê de novo o pagamento e o faturamento da venda no ML (até 25 s), para a conta usar o valor que está no ML naquele momento. O faturamento continua sendo relido todo dia até a devolução fechar.
+
 ## v1.30.5 — 2026-12-04
 
 - **Item que o cliente ficou e pagou não desconta mais na conta.** Na devolução parcial, a unidade que ficou com o comprador e foi paga (o ML só devolveu o dinheiro das que voltaram) é venda concluída: aparece na conta só como informação, e o Resultado bate com o do ML. Só entra como custo quando o ML devolveu o preço inteiro (o comprador ficou com ela sem pagar). Ex.: pedido 342387 no Tiny, 5 ASW-05, 4 voltaram e 1 ficou: a Central descontava 2,02.
