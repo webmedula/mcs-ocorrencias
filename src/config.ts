@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.30.4",
+  version: "1.30.5",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -159,7 +159,7 @@ export const ESTADOS_UNIDADE = {
   ok: "Voltou em bom estado",
   defeito: "Voltou com defeito ou danificada",
   nao_voltou: "Não voltou",
-  nao_devolvida: "Não fazia parte da devolução",
+  nao_devolvida: "Cliente ficou com o item",
   devolvida: "Faz parte da devolução, a conferir",
 } as const;
 export type EstadoUnidade = keyof typeof ESTADOS_UNIDADE;

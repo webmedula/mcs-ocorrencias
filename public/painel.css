@@ -253,7 +253,6 @@ fieldset.unidades .unidade small { color: var(--suave); font-weight: 400; }
 /* v1.20.1: escolha dos itens da devolução no quadro do produto */
 .itens-tiny.escolha label.caixa { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-weight: 400; cursor: pointer; }
 .itens-tiny.escolha label.caixa input { width: auto; min-height: 0; margin-top: 3px; }
-.itens-tiny.escolha label.caixa small.ficou { color: var(--aviso, #9a6700); font-weight: 600; white-space: nowrap; }
 .itens-tiny.escolha button { margin-top: 6px; }
 /* v1.21.0: abas do caso com devolução (Conferência | Detalhes do caso) */
 .abas-caso { display: flex; gap: 6px; margin: 14px 0 4px; border-bottom: 1px solid var(--borda); }

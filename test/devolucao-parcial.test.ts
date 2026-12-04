@@ -77,14 +77,22 @@ describe("devolução parcial", () => {
     expect(d.unidades.map((u: any) => u.estado)).toEqual(["devolvida", "nao_devolvida", "nao_devolvida"]);
   });
 
-  it("o custo da unidade que ficou com o comprador entra na conta; as que voltaram boas não", () => {
+  it("unidade que ficou com o comprador e foi paga não é custo da devolução (v1.30.5); as que voltaram boas também não", () => {
     const o = caso(SENSOR, { qtd: 2, total: 3 });
     devolucaoDa(o.id);
     atualizarDevolucao(o.id, { unidades: { "13598773-S#1": "ok", "13598773-S#2": "ok", "13598773-S#3": "nao_devolvida" } }, "Ana");
-    expect(contaDa(o.id)).toMatchObject({ custoConta: 12.18, custoFicou: 12.18, ficouQtd: 1, perdaParcial: 0, custoNota: "1 un. ficaram com o comprador" });
-    // uma das devolvidas com defeito: soma a perda
+    expect(contaDa(o.id)).toMatchObject({ custoConta: 0, custoFicou: 0, custoFicouProduto: 12.18, ficouPago: true, ficouQtd: 1, perdaParcial: 0, custoNota: "1 un. ficaram com o comprador (venda paga)" });
+    // uma das devolvidas com defeito: só a perda
     atualizarDevolucao(o.id, { unidades: { "13598773-S#1": "defeito", "13598773-S#2": "ok", "13598773-S#3": "nao_devolvida" } }, "Ana");
-    expect(contaDa(o.id)).toMatchObject({ custoConta: 24.36, custoFicou: 12.18, perdaParcial: 12.18 });
+    expect(contaDa(o.id)).toMatchObject({ custoConta: 12.18, custoFicou: 0, perdaParcial: 12.18 });
+  });
+
+  it("unidade que ficou com o comprador entra como custo quando o ML devolveu o preço inteiro (ficou sem pagar)", () => {
+    const o = caso(SENSOR, { qtd: 2, total: 3 });
+    devolucaoDa(o.id);
+    db.prepare("UPDATE conta_venda SET reembolso_centavos = 10797, pagamento_status = 'refunded' WHERE ocorrencia_id = ?").run(o.id);
+    atualizarDevolucao(o.id, { unidades: { "13598773-S#1": "ok", "13598773-S#2": "ok", "13598773-S#3": "nao_devolvida" } }, "Ana");
+    expect(contaDa(o.id)).toMatchObject({ custoConta: 12.18, custoFicou: 12.18, ficouPago: false, custoNota: "1 un. ficaram com o comprador sem pagar" });
   });
 
   it("lança no Tiny a entrada das unidades boas, uma vez só", async () => {

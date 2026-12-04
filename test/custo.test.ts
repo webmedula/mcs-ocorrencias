@@ -137,7 +137,7 @@ describe("devolução por unidade (v1.20.0)", async () => {
     let d = atualizarDevolucao(o.id, { unidades: { "LE#1": "defeito", "LE#2": "nao_devolvida", "LD#1": "ok", "XX#9": "defeito" } }, "Ana");
     expect(d.custos).toMatchObject({ perda: 26.6, perdaOrigem: "unidades" });
     expect(d.unidades.map((u: any) => u.estado)).toEqual(["defeito", "nao_devolvida", "ok"]);
-    expect(contaDa(o.id)).toMatchObject({ custoConta: 53.2, custoFicou: 26.6, ficouQtd: 1, perdaParcial: 26.6, custoNota: "1 un. ficaram com o comprador + perda na devolução" });
+    expect(contaDa(o.id)).toMatchObject({ custoConta: 26.6, custoFicou: 0, custoFicouProduto: 26.6, ficouQtd: 1, perdaParcial: 26.6, custoNota: "1 un. ficaram com o comprador (venda paga) + perda na devolução" });
     d = atualizarDevolucao(o.id, { unidades: { "LE#1": "defeito", "LD#1": "nao_voltou" } }, "Ana");
     expect(d.custos.perda).toBe(38.78);
     const ev = db.prepare("SELECT texto FROM eventos WHERE ocorrencia_id = ? ORDER BY id DESC").get(o.id) as { texto: string };

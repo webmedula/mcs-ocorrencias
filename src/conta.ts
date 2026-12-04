@@ -697,8 +697,14 @@ export function contaDa(ocId: number): any | null {
     ? custoQueFicou(ocId, dev.itens_json) : null;
   const perdaDev = ficou == null ? null
     : perdaLancada ?? (dev?.conferencia && CONFERENCIA_COM_PERDA.has(dev.conferencia) && c.custo_produto_centavos != null ? Math.max(0, c.custo_produto_centavos - ficou.centavos) : 0);
+  // v1.30.5: a unidade que ficou com o comprador e foi paga (o ML só devolveu o dinheiro das que voltaram) é venda concluída:
+  // não é custo da devolução. Só entra quando o reembolso cobriu o preço inteiro (o comprador ficou com ela sem pagar).
+  // Ex.: pedido 342387 no Tiny, 5 ASW-05, 4 voltaram e 1 ficou paga: a Central descontava 2,02 e o resultado não batia.
+  const ficouSemPagar = ficou != null && (c.preco_centavos ?? 0) > 0 && (c.reembolso_centavos ?? 0) >= c.preco_centavos;
+  const custoFicouConta = ficou == null ? 0 : ficouSemPagar ? ficou.centavos : 0;
   const v = ficou != null
-    ? { ...sv, custoConta: ficou.centavos + (perdaDev ?? 0), custoNota: `${ficou.qtd} un. ficaram com o comprador${perdaDev ? " + perda na devolução" : ""}` }
+    ? { ...sv, custoConta: custoFicouConta + (perdaDev ?? 0),
+        custoNota: `${ficou.qtd} un. ficaram com o comprador${ficouSemPagar ? " sem pagar" : " (venda paga)"}${perdaDev ? " + perda na devolução" : ""}` }
     : perdaLancada != null ? { ...sv, custoConta: perdaLancada, custoNota: "lançado na devolução" } : sv;
   const cancelamentos = -(c.reembolso_centavos ?? 0) + tarifaCancelada + envioCancelado + tarifasCanceladas;
   const totalMl = !temBase ? null : (c.preco_centavos ?? 0) - (c.tarifa_centavos ?? 0) - envios + cancelamentos;
@@ -713,7 +719,8 @@ export function contaDa(ocId: number): any | null {
     tarifasCanceladas: tarifasCanceladas ? reais(tarifasCanceladas) : null,
     tarifaCanceladaOrigem: tarifaCancelada ? origemTarifas : null, envioCanceladoOrigem: envioCancelado ? envioOrigem : null,
     custoConta: reais(v.custoConta), custoNota: v.custoNota,
-    custoFicou: ficou ? reais(ficou.centavos) : null, ficouQtd: ficou?.qtd ?? null, perdaParcial: ficou ? reais(perdaDev) : null,
+    custoFicou: ficou ? reais(custoFicouConta) : null, custoFicouProduto: ficou ? reais(ficou.centavos) : null, ficouPago: ficou ? !ficouSemPagar : null,
+    ficouQtd: ficou?.qtd ?? null, perdaParcial: ficou ? reais(perdaDev) : null,
     preco: reais(c.preco_centavos), tarifa: reais(c.tarifa_centavos),
     freteIda: reais(c.frete_ida_centavos), freteCobrado: freteCobrado ? reais(freteCobrado) : null,
     etiqueta: reais(etiqueta), etiquetaOrigem,

@@ -9,7 +9,7 @@
     diferente: "Voltou um produto diferente", sem_produto: "A caixa veio sem o produto", outro: "Outro problema",
   };
   // v1.20.0: como voltou cada unidade do pedido (itens do Tiny)
-  const ESTADO_UNIDADE = { ok: "Voltou em bom estado", defeito: "Voltou com defeito ou danificada", nao_voltou: "Não voltou" };
+  const ESTADO_UNIDADE = { ok: "Voltou em bom estado", defeito: "Voltou com defeito ou danificada", nao_voltou: "Não voltou", nao_devolvida: "Cliente ficou com o item" };
   // Motivos de contestação do ML (SRF2..SRF7); "conf" liga com o resultado da conferência
   const MOTIVOS_CONTESTACAO = [
     { id: "SRF2", nome: "O produto chegou danificado", foto: true, conf: "danificado" },
@@ -524,41 +524,10 @@
 
   const moeda = (v) => (typeof v === "number" ? v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : null);
   // v1.20.0: o pedido como está no Tiny (uma venda do ML pode ser um kit com várias unidades)
-  // v1.20.1: com devolução, cada unidade ganha a caixa "voltou na devolução"; a conferência segue só com as marcadas
+  // v1.30.5: com devolução, cada unidade é marcada na Conferência do produto (inclusive "Cliente ficou com o item")
   const rotuloUnidade = (u) => [u.sku ? h("b", {}, u.sku + " ") : null, u.titulo || "Item",
     typeof u.custo === "number" ? h("small", {}, ` · custo ${reaisTxt(u.custo)}`) : null];
   const temUnidades = (d) => !!d && Array.isArray(d.unidades) && (d.unidades.length > 1 || d.unidades.some((u) => u.kit));
-  function escolhaDevolucao(o) {
-    const d = o.devolucao;
-    const unidades = d.unidades;
-    // v1.20.2: "devolvida" marca o item escolhido ainda sem conferência (antes, marcar todos não gravava nada)
-    const caixas = unidades.map((u, i) => h("input", { type: "checkbox", id: `it-un-${i}`, "data-chave": u.chave, checked: !!u.estado && u.estado !== "nao_devolvida" }));
-    const msg = h("p", { class: "msg-ok oculto", role: "status" });
-    if (estado.msgItens) { msg.textContent = estado.msgItens; mostrar(msg, true); estado.msgItens = ""; }
-    const kits = [...new Set(unidades.map((u) => u.kit).filter(Boolean))];
-    const f = h("form", { class: "itens-tiny escolha", novalidate: true },
-      h("p", { class: "aviso" }, h("strong", {}, "No Tiny"), kits.length ? ` (kit ${kits.join(", ")} aberto nas unidades)` : "", ". Marque o que voltou na devolução. O item desmarcado conta como \"ficou com o comprador\" (não é perda da MCS):"),
-      // v1.29.0: pré-marcado pela quantidade que o ML informa; a equipe confere
-      d.preMarcado ? h("p", { class: "faixa aviso-f" }, `Pré-marcado pelo Mercado Livre (${d.preMarcado}). Confira e ajuste se precisar.`) : null,
-      unidades.map((u, i) => h("label", { class: "caixa", for: `it-un-${i}` }, caixas[i], h("span", {}, rotuloUnidade(u)),
-        !caixas[i].checked && u.estado === "nao_devolvida" ? h("small", { class: "ficou" }, " · ficou com o comprador") : null)),
-      msg);
-    // v1.27.0: marcar ou desmarcar já grava (sem botão); a lista da conferência abaixo se ajusta
-    for (const cx of caixas) cx.addEventListener("change", () => f.requestSubmit());
-    f.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      if (!caixas.some((c) => c.checked)) { msg.textContent = "Marque pelo menos um item."; mostrar(msg, true); return; }
-      const atual = Object.fromEntries(unidades.map((u) => [u.chave, u.estado]));
-      const corpo = Object.fromEntries(caixas.map((c) => {
-        const k = c.dataset.chave;
-        return [k, !c.checked ? "nao_devolvida" : atual[k] && atual[k] !== "nao_devolvida" ? atual[k] : "devolvida"];
-      }));
-      const r = await api("PATCH", `/ocorrencias/${encodeURIComponent(o.protocolo)}/devolucao`, { unidades: corpo });
-      if (r.ok) { estado.bipado = o.protocolo; estado.msgItens = "Itens da devolução salvos."; await selecionar(o.protocolo, false); }
-      else { msg.textContent = r.json.erro || "Não foi possível salvar."; mostrar(msg, true); }
-    });
-    return f;
-  }
 
   // v1.29.0: entrada no estoque do Tiny das unidades que voltaram em bom estado (a equipe aciona; cada unidade uma vez)
   // v1.30.0: nota fiscal de entrada da devolução, criada no Tiny para revisão (não emite)
@@ -584,7 +553,9 @@
     const d = o.devolucao;
     if (!d || (!d.paraEstoque && !d.estoqueLancado)) return null;
     const msg = h("span", { class: "oculto", role: "status" });
-    const feitas = d.estoqueLancado ? h("p", { class: "aviso" }, `Entrada no estoque do Tiny já lançada para ${d.estoqueLancado} un.`) : null;
+    const ultimo = estado.msgItens ? h("p", { class: "msg-ok", role: "status" }, estado.msgItens) : null;
+    estado.msgItens = "";
+    const feitas = d.estoqueLancado || ultimo ? h("div", {}, ultimo, d.estoqueLancado ? h("p", { class: "aviso" }, `Entrada no estoque do Tiny já lançada para ${d.estoqueLancado} un.`) : null) : null;
     if (!d.paraEstoque) return h("div", { class: "estoque-tiny" }, feitas);
     const bt = h("button", { type: "button", class: "sec mini" }, `Lançar entrada no estoque do Tiny (${d.paraEstoque} un. em bom estado)`);
     bt.addEventListener("click", async () => {
@@ -601,7 +572,7 @@
   }
 
   function blocoItensTiny(o) {
-    if (o.origem === "ml" && temUnidades(o.devolucao)) return escolhaDevolucao(o);
+    // v1.30.5: com unidades, o que voltou e o que ficou com o cliente se marca só na Conferência do produto
     const itens = o.origem === "ml" ? o.itensTiny || [] : [];
     if (!itens.length) return null;
     const custo = (v) => (typeof v === "number" ? ` · custo ${reaisTxt(v)}` : "");
@@ -755,17 +726,17 @@
     // v1.20.0: uma marcação por unidade do pedido no Tiny
     // v1.20.1: só as unidades marcadas como "voltou na devolução" no quadro Produto do pedido
     const todas = d.unidades || [];
-    const fora = todas.filter((u) => u.estado === "nao_devolvida");
-    const unidades = todas.filter((u) => u.estado !== "nao_devolvida");
+    // v1.30.5: todas as unidades, cada uma com a opção "Cliente ficou com o item" (antes, um quadro de marcar à parte)
+    const unidades = todas;
     const escolhida = todas.some((u) => u.estado === "nao_devolvida" || u.estado === "devolvida");
     const selUnid = unidades.map((u, i) => h("select", { id: `dv-un-${i}`, "data-chave": u.chave }, h("option", { value: escolhida ? "devolvida" : "" }, "Ainda não conferida"),
       Object.entries(ESTADO_UNIDADE).map(([k, v]) => h("option", { value: k, selected: k === u.estado }, v))));
     const blocoUnid = temUnidades(d)
-      ? h("fieldset", { class: "unidades" }, h("legend", {}, escolhida ? "Itens da devolução" : "Como voltou cada unidade"),
-          escolhida ? null : h("p", { class: "aviso" }, "Dica: marque no quadro Produto do pedido quais itens voltaram, e só eles aparecem aqui."),
+      ? h("fieldset", { class: "unidades" }, h("legend", {}, "Itens do pedido"),
+          d.preMarcado ? h("p", { class: "faixa aviso-f" }, `Pré-marcado pelo Mercado Livre (${d.preMarcado}). Confira e ajuste se precisar.`) : null,
+          h("p", { class: "aviso" }, "Marque cada unidade. Se o cliente quis ficar com alguma, escolha \"Cliente ficou com o item\": é venda concluída, não é perda."),
           unidades.map((u, i) => h("div", { class: "unidade" }, h("label", { for: `dv-un-${i}` }, rotuloUnidade(u)), selUnid[i])),
-          fora.length ? h("p", { class: "aviso" }, `Ficou com o comprador (fora da devolução, não é perda): ${fora.map((u) => u.sku || u.titulo || "item").join(", ")}.`) : null,
-          d.custos ? h("p", { class: "aviso" }, "O custo das unidades com defeito ou que não voltaram entra sozinho em Produto perdido. \"Não voltou\" é para o que deveria ter voltado e não veio; o que o comprador quis ficar se desmarca no quadro Produto do pedido.") : null)
+          d.custos ? h("p", { class: "aviso" }, "O custo das unidades com defeito ou que não voltaram entra sozinho em Produto perdido. \"Não voltou\" é para o que deveria ter voltado e não veio.") : null)
       : null;
     const formConf = h("form", { class: "acao conf-produto", novalidate: true },
       h("h3", {}, "Conferência do produto"),
@@ -859,7 +830,7 @@
       if (confObs.value !== (d.conferenciaObs || "")) corpo.conferenciaObs = confObs.value;
       if (motivoReal.value !== (d.motivoReal || "")) corpo.motivoReal = motivoReal.value;
       if (blocoUnid) {
-        const un = Object.fromEntries([...fora.map((u) => [u.chave, "nao_devolvida"]), ...selUnid.map((sel) => [sel.dataset.chave, sel.value || null])]);
+        const un = Object.fromEntries(selUnid.map((sel) => [sel.dataset.chave, sel.value || null]));
         if (todas.some((u) => un[u.chave] !== undefined && (un[u.chave] || null) !== (u.estado || null))) corpo.unidades = un;
       }
       if (d.custos) {
@@ -996,7 +967,10 @@
         ["Outros custos da devolução", c.outrosDevolucao ? -c.outrosDevolucao : null, " (lançado na devolução)"],
         // v1.29.0: devolução parcial: o que ficou com o comprador e a perda nas que voltaram, em linhas separadas
         ...(c.custoFicou != null ? [
-          [`Produto que ficou com o comprador (${c.ficouQtd} un.)`, -c.custoFicou, " (continua vendido)"],
+          // v1.30.5: unidade paga pelo comprador é venda concluída: aparece só como informação, sem descontar
+          c.ficouPago
+            ? [`Produto que ficou com o comprador (${c.ficouQtd} un.)`, { info: c.custoFicouProduto }, " (venda paga: não é custo da devolução)"]
+            : [`Produto que ficou com o comprador (${c.ficouQtd} un.)`, -c.custoFicou, " (o Mercado Livre devolveu o valor: ficou sem pagar)"],
           ["Perda na devolução", c.perdaParcial ? -c.perdaParcial : null, " (defeito ou não voltou)"],
         ] : [["Custo do produto", custoLinha, c.custoNota ? ` (${c.custoNota})` : ""]]),
       ]));
