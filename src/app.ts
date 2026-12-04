@@ -400,6 +400,14 @@ app.use((err: any, _req: express.Request, res: express.Response, next: express.N
   next(err);
 });
 
+// ---------- Porta de entrada (v1.31.0) ----------
+// app.mcs.ind.br aponta para esta mesma Central; na raiz desse endereço abre a lista dos sistemas internos.
+app.get("/", (req, res, next) => {
+  if (!config.portalHosts.includes(req.hostname.toLowerCase())) return next();
+  res.setHeader("Cache-Control", "no-cache");
+  res.sendFile(path.join(publicDir, "entrada.html"));
+});
+
 // ---------- Front estático ----------
 // Painel e páginas: o navegador sempre confere se há versão nova (v1.10.5: depois do deploy não fica com o JS antigo)
 app.use(express.static(publicDir, {

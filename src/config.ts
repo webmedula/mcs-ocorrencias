@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.30.8",
+  version: "1.31.0",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -23,6 +23,9 @@ export const config = {
   dataDir: path.resolve(env.DATA_DIR ?? "./data"),
   ipSalt: env.IP_SALT ?? "troque-este-salt",
   trustProxy: env.TRUST_PROXY ?? "1",
+  // v1.31.0: endereços que abrem a porta de entrada dos sistemas internos (entrada.html) em vez do formulário.
+  // Separados por vírgula. O resto do site continua igual nesses endereços.
+  portalHosts: (env.PORTAL_HOSTS ?? "app.mcs.ind.br").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
   // Tiny (API v2 por token). Vazio = integração desligada.
   tinyToken: env.TINY_TOKEN ?? "",
   tinyBaseUrl: env.TINY_BASE_URL ?? "https://api.tiny.com.br/api2",
