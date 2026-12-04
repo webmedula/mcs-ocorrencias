@@ -958,6 +958,7 @@
         ["Reembolso ao comprador pago pelo ML", c.reembolsoCobertoMl ? { info: c.reembolsoCobertoMl } : null, " (coberto pelo Mercado Livre: não sai da MCS)"],
         ["Cancelamento do pagamento do frete", c.freteCompradorDevolvido ? -c.freteCompradorDevolvido : null, " (frete pago pelo comprador, devolvido a ele)"],
         ["Cancelamento da tarifa de venda", c.tarifaCancelada, origemTxt(c.tarifaCanceladaOrigem)],
+        ["Tarifa de venda cobrada de novo", c.tarifaRecobrada ? -c.tarifaRecobrada : null, " (o ML cancelou a tarifa e cobrou de novo ao cobrir o reembolso)"],
         ["Cancelamento da tarifa de envio", c.envioCancelado, origemTxt(c.envioCanceladoOrigem)],
         ["Tarifas canceladas pelo ML", c.tarifasCanceladas, " (reembolso menos o líquido que a MCS recebeu)"],
       ]),

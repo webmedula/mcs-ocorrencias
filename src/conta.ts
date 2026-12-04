@@ -160,7 +160,7 @@ export interface LinhaFat { detail_id: string; tipo: string; subtipo: string | n
 export interface ContaMl {
   preco: number; tarifa: number; envio: number; etiqueta: number | null; outrasCobrancas: number;
   produtoDevolvido: number; freteCompradorDevolvido: number; tarifaCancelada: number; envioCancelado: number;
-  cancelamentos: number; total: number; outrosCreditos: number; reembolsoCoberto: number;
+  cancelamentos: number; total: number; outrosCreditos: number; reembolsoCoberto: number; tarifaRecobrada: number;
   liberado: boolean | null; liberacao: string | null; status: string | null;
 }
 
@@ -181,9 +181,12 @@ export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
     for (const ch of p.cobrancas) {
       const k = tipoCobranca(ch);
       if (!k) continue;
-      if (k === "envio") { envioPag += ch.valor; envioEst += ch.estornado; }
-      else if (k === "tarifa") { tarifa += ch.valor; tarifaEst += ch.estornado; }
-      else { outras += ch.valor; outrasEst += ch.estornado; }
+      // v1.30.7: no reembolso coberto pelo ML, o estorno das cobranças faz parte do reembolso que o ML pagou ao comprador:
+      // não volta para a MCS (ex.: venda 2000019302236556: tarifa 6,97 "estornada" no pagamento e total 23,63 no ML)
+      const est = coberto ? 0 : ch.estornado;
+      if (k === "envio") { envioPag += ch.valor; envioEst += est; }
+      else if (k === "tarifa") { tarifa += ch.valor; tarifaEst += est; }
+      else { outras += ch.valor; outrasEst += est; }
       naPag.push({ tipo: k, valor: ch.valor, usado: false });
     }
   }
@@ -195,18 +198,32 @@ export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
   const produtoDevolvido = reemb - freteCompradorDevolvido;
 
   const cobertas = new Set<string>();
-  const extras = new Map<string, { tipo: Tipo; valor: number; cancelado: boolean }>();
+  const extras = new Map<string, { tipo: Tipo; valor: number; cancelado: boolean; recobranca?: boolean }>();
+  // v1.30.7: cobrança do pagamento que o faturamento cancelou depois (lançamento de cancelamento ligado a ela)
+  const anuladas = new Set(lanc.filter((l) => l.valor_centavos < 0 && l.anula_id).map((l) => String(l.anula_id)));
+  const canceladasNaPag: { tipo: Tipo; valor: number; usada: boolean }[] = [];
   for (const l of lanc) {
     if (l.valor_centavos <= 0) continue;
     const k = tipoLancamento(l);
     if (!k) { cobertas.add(l.detail_id); continue; }
     const kp: Tipo = k === "etiqueta" ? "envio" : k;
     const m = naPag.find((x) => !x.usado && x.tipo === kp && Math.abs(x.valor - l.valor_centavos) <= 1);
-    if (m) { m.usado = true; cobertas.add(l.detail_id); continue; }
-    if (l.debitado === 1 && k !== "etiqueta") { cobertas.add(l.detail_id); continue; }
+    if (m) {
+      m.usado = true; cobertas.add(l.detail_id);
+      if (anuladas.has(l.detail_id)) canceladasNaPag.push({ tipo: k, valor: l.valor_centavos, usada: false });
+      continue;
+    }
+    if (l.debitado === 1 && k !== "etiqueta") {
+      // v1.30.7: a mesma cobrança de novo, depois de o faturamento ter cancelado a do pagamento, é cobrança nova
+      // (ex.: venda 2000019302236556: tarifa cancelada em 30/11 e cobrada de novo em 04/12, quando o ML cobriu o reembolso)
+      const r = canceladasNaPag.find((x) => !x.usada && x.tipo === k && Math.abs(x.valor - l.valor_centavos) <= 1);
+      if (r) { r.usada = true; extras.set(l.detail_id, { tipo: k, valor: l.valor_centavos, cancelado: false, recobranca: true }); continue; }
+      cobertas.add(l.detail_id); continue;
+    }
     extras.set(l.detail_id, { tipo: k, valor: l.valor_centavos, cancelado: false });
   }
-  const soma = (k: Tipo) => [...extras.values()].filter((e) => e.tipo === k).reduce((t, e) => t + e.valor, 0);
+  const soma = (k: Tipo) => [...extras.values()].filter((e) => e.tipo === k && !e.recobranca).reduce((t, e) => t + e.valor, 0);
+  const tarifaRecobrada = [...extras.values()].filter((e) => e.recobranca && !e.cancelado).reduce((t, e) => t + e.valor, 0);
   let cancTarifa = 0, cancEnvio = 0, cancOutras = 0, outrosCreditos = 0;
   for (const l of lanc) {
     if (l.valor_centavos >= 0) continue;
@@ -230,12 +247,13 @@ export function contaPeloMl(pags: PagamentoMp[], lanc: LinhaFat[]): ContaMl {
   const outrasTotal = outras + soma("outro");
   const tarifaCancelada = tarifaEst + cancTarifa + outrasEst + cancOutras;
   const envioCancelado = envioCanceladoPag + cancEnvio;
-  const cancelamentos = -produtoDevolvido - freteCompradorDevolvido + tarifaCancelada + envioCancelado;
+  // A tarifa cobrada de novo aparece no ML dentro de "Cancelamentos" (negativa)
+  const cancelamentos = -produtoDevolvido - freteCompradorDevolvido + tarifaCancelada + envioCancelado - tarifaRecobrada;
   const total = preco - tarifaTotal - envioTotal - etiquetaFat - outrasTotal + cancelamentos;
   const lib = pags.map((p) => p.liberado);
   return {
     preco, tarifa: tarifaTotal, envio: envioTotal, etiqueta: [...extras.values()].some((e) => e.tipo === "etiqueta") ? etiquetaFat : null, outrasCobrancas: outrasTotal,
-    produtoDevolvido, freteCompradorDevolvido, tarifaCancelada, envioCancelado, cancelamentos, total, outrosCreditos, reembolsoCoberto,
+    produtoDevolvido, freteCompradorDevolvido, tarifaCancelada, envioCancelado, cancelamentos, total, outrosCreditos, reembolsoCoberto, tarifaRecobrada,
     liberado: lib.length ? (lib.every((x) => x === true) ? true : lib.some((x) => x === false) ? false : null) : null,
     liberacao: pags.map((p) => p.liberacao).filter(Boolean).sort().pop() ?? null,
     status: pags[0]?.status ?? null,
@@ -793,6 +811,7 @@ function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string
     outrosCreditos: reais(outrosCreditos), outrosCreditosOrigem: k.outrosCreditos >= (dev?.recuperado_centavos ?? 0) ? "faturamento" : "devolucao",
     reembolso: reais(k.produtoDevolvido + k.freteCompradorDevolvido),
     reembolsoCobertoMl: k.reembolsoCoberto ? reais(k.reembolsoCoberto) : null,
+    tarifaRecobrada: k.tarifaRecobrada ? reais(k.tarifaRecobrada) : null,
     totalMl: reais(totalMl), resultado: reais(resultado),
     pagamentoStatus: k.status ?? out.pagamentoStatus,
     liberado: k.liberado ?? out.liberado, liberacaoEm: k.liberacao ?? out.liberacaoEm,
