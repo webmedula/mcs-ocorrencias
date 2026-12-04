@@ -736,7 +736,7 @@
     const msgTopo = h("p", { class: "msg-ok oculto", role: "status" });
     const atualizar = h("button", { type: "button", class: "sec mini" }, "Atualizar do Mercado Livre");
     atualizar.addEventListener("click", async () => {
-      atualizar.disabled = true; atualizar.textContent = "Atualizando…";
+      atualizar.disabled = true; atualizar.textContent = "Atualizando… (até 30 s)";
       const r = await api("POST", `/ocorrencias/${encodeURIComponent(o.protocolo)}/devolucao/atualizar`);
       if (r.ok) await recarregar();
       else { atualizar.disabled = false; atualizar.textContent = "Atualizar do Mercado Livre"; msgTopo.textContent = r.json.erro || "Não foi possível atualizar."; mostrar(msgTopo, true); }
@@ -1005,9 +1005,9 @@
     const msgAt = h("span", { class: "oculto", role: "status" });
     const btAt = h("button", { type: "button", class: "sec mini" }, "Atualizar do Mercado Livre");
     btAt.addEventListener("click", async () => {
-      btAt.disabled = true;
+      btAt.disabled = true; btAt.textContent = "Atualizando… (até 30 s)";
       const r = await api("POST", `/ocorrencias/${encodeURIComponent(o.protocolo)}/conta/atualizar`);
-      btAt.disabled = false;
+      btAt.disabled = false; btAt.textContent = "Atualizar do Mercado Livre";
       if (r.ok) await recarregar(); else { msgAt.textContent = " " + (r.json.erro || "Não foi possível ler o Mercado Livre."); mostrar(msgAt, true); }
     });
     const faixaErro = c.erroMl ? h("div", { class: "faixa aviso-f" }, c.erroMl) : null;
