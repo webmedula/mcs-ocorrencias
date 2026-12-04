@@ -110,15 +110,14 @@ describe("contaDa usa a conta do ML quando o pagamento foi lido", () => {
     expect(c.provisorioMotivos.join(" ")).toMatch(/faturamento desta venda ainda não foi lido/);
   });
 
-  it("etiqueta prevista entra como provisória até o faturamento cobrar; devolução encerrada sem cobrança, sai (v1.30.2)", () => {
+  it("sem previsão: etiqueta só entra quando o ML cobra ou a equipe digita (v1.30.6)", () => {
     const f = FIX["2000019315862678"];
-    // mesmo pagamento da venda de -81,15 (sem faturamento, sem etiqueta): -27,05; com a prevista de 54,10, -81,15
+    // mesmo pagamento da venda de -81,15, sem faturamento da etiqueta: -27,05, mesmo com a prevista do mediador e do ML
     const id = caso("9990003", { preco_centavos: 56900, liberado: 1, pagamento_mp_json: JSON.stringify(f.pagamentos), fat_venda_em: "2026-12-02 10:00:00", etiqueta_prevista_centavos: 5410 }, { status: "conferida" });
+    db.prepare("UPDATE devolucoes SET frete_ml_centavos = 12330 WHERE ocorrencia_id = ?").run(id);
     const c = contaDa(id);
-    expect(c).toMatchObject({ oficial: true, provisorio: true, totalMl: -81.15, etiqueta: 54.1, etiquetaOrigem: "mediador" });
-    expect(c.provisorioMotivos.join(" ")).toMatch(/etiqueta de devolução prevista \(54,10\)/);
-    db.prepare("UPDATE devolucoes SET status = 'encerrada' WHERE ocorrencia_id = ?").run(id);
-    expect(contaDa(id)).toMatchObject({ totalMl: -27.05, etiqueta: null });
+    expect(c).toMatchObject({ oficial: true, totalMl: -27.05, etiqueta: null, etiquetaOrigem: null });
+    expect(c.provisorioMotivos.join(" ")).not.toMatch(/prevista/);
   });
 
   it("etiqueta cobrada no faturamento só com o carrinho (sem a venda) também entra (v1.30.2)", () => {

@@ -762,15 +762,12 @@ function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string
   }
   const k = contaPeloMl(pags, lanc);
   // Etiqueta de devolução: a cobrada no faturamento; enquanto não aparece, a digitada pela equipe na devolução.
-  // v1.30.2: sem nenhuma das duas, a prevista (mensagem do mediador ou custo do envio de volta no ML) entra como provisória
-  // enquanto a devolução não fecha, como a tela da venda do ML já mostra (ex.: MCS-20261125-JYRCZW, tarifa de devolução
-  // 19,58 na venda e ainda fora do faturamento). Devolução encerrada sem cobrança: a prevista sai.
-  const prevista = k.etiqueta == null && freteDevolucao == null && dev && !["encerrada", "cancelada"].includes(dev.status)
-    ? c.etiqueta_prevista_centavos ?? dev.frete_ml_centavos ?? null : null;
-  const etiqueta = k.etiqueta ?? freteDevolucao ?? prevista;
-  const etiquetaOrigem = k.etiqueta != null ? "faturamento" : freteDevolucao != null ? "devolucao_manual"
-    : prevista != null ? (c.etiqueta_prevista_centavos != null ? "mediador" : "ml_previsto") : null;
-  const totalMl = k.total - (k.etiqueta == null ? freteDevolucao ?? prevista ?? 0 : 0);
+  // v1.30.6: sem previsão. A v1.30.2 colocava na conta a etiqueta prevista (mediador ou custo do envio de volta no ML), e
+  // isso criou cobrança que o ML não fez (ex.: venda cancelada pelo ML em 19/11, preço 436,94: -123,30 de etiqueta
+  // "prevista" e total 0,00 no ML). A conta usa só o que o ML cobrou; o faturamento é relido na conferência e todo dia.
+  const etiqueta = k.etiqueta ?? freteDevolucao;
+  const etiquetaOrigem = k.etiqueta != null ? "faturamento" : freteDevolucao != null ? "devolucao_manual" : null;
+  const totalMl = k.total - (k.etiqueta == null ? freteDevolucao ?? 0 : 0);
   const outrosCreditos = Math.max(k.outrosCreditos, dev?.recuperado_centavos ?? 0);
   const resultado = totalMl + outrosCreditos - (v.custoConta ?? 0) - outrosDevolucao;
   const motivos: string[] = [];
@@ -779,7 +776,6 @@ function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string
   const devAberta = dev != null && DEVOLUCAO_ABERTA.has(dev.status);
   if (devAberta) motivos.push("devolução em andamento: o ML ainda pode cobrar a etiqueta ou devolver tarifas");
   if (k.etiqueta == null && freteDevolucao != null) motivos.push("etiqueta de devolução digitada pela equipe, ainda não cobrada no faturamento");
-  if (prevista != null) motivos.push(`etiqueta de devolução prevista (${(prevista / 100).toFixed(2).replace(".", ",")}), ainda não cobrada no faturamento`);
   return {
     ...out,
     oficial: true, provisorio: motivos.length > 0, provisorioMotivos: motivos, faturamentoVendaEm: c.fat_venda_em ?? null,

@@ -742,7 +742,7 @@ const valor = z.number({ invalid_type_error: "Valor inválido." }).min(0, "O val
 const conferenciaKeys = Object.keys(CONFERENCIAS) as [Conferencia, ...Conferencia[]];
 
 // Conferência do produto, motivo real e custos: só pessoas
-admin.patch("/ocorrencias/:protocolo/devolucao", soPessoas, (req, res) => {
+admin.patch("/ocorrencias/:protocolo/devolucao", soPessoas, async (req, res) => {
   const p = z
     .object({
       conferencia: z.enum(conferenciaKeys, { errorMap: () => ({ message: "Conferência inválida." }) }).nullable().optional(),
@@ -763,6 +763,10 @@ admin.patch("/ocorrencias/:protocolo/devolucao", soPessoas, (req, res) => {
     return res.status(403).json({ erro: MSG_SEM_CUSTOS });
   try {
     const d = atualizarDevolucao(o.id, p.data, nomeDoAtor(req.ator!));
+    // v1.30.6: na conferência, lê de novo no ML o pagamento e o faturamento da venda, para a conta usar o valor
+    // que está no ML nesse momento (sem previsão)
+    if (p.data.conferencia !== undefined && o.origem === "ml" && o.pedido)
+      await atualizarContaAgora(o).catch((e: any) => console.error(`[conta] na conferência de ${o.protocolo}: ${e?.message}`));
     res.json(equipe ? devolucaoParaEquipe(d) : d);
   } catch (e) {
     return erroDev(res, e);
