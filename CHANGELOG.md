@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.30.5 — 2026-12-04
+
+- **Item que o cliente ficou e pagou não desconta mais na conta.** Na devolução parcial, a unidade que ficou com o comprador e foi paga (o ML só devolveu o dinheiro das que voltaram) é venda concluída: aparece na conta só como informação, e o Resultado bate com o do ML. Só entra como custo quando o ML devolveu o preço inteiro (o comprador ficou com ela sem pagar). Ex.: pedido 342387 no Tiny, 5 ASW-05, 4 voltaram e 1 ficou: a Central descontava 2,02.
+- **Itens do pedido marcados num lugar só.** Sai o quadro de marcar e desmarcar do Produto do pedido. Na Conferência do produto aparecem sempre todas as unidades, e cada uma tem as opções "Voltou em bom estado", "Voltou com defeito ou danificada", "Não voltou" e a nova "Cliente ficou com o item". A pré-marcação pela quantidade do ML continua: as unidades que o ML diz que não voltaram já vêm como "Cliente ficou com o item".
+
 ## v1.30.4 — 2026-12-04
 
 - **"Atualizar do Mercado Livre" agora traz os valores do faturamento.** O botão da conta da venda lia o faturamento em segundo plano, e a tela recarregava antes de ele chegar, então os valores pareciam não mudar. O botão da devolução nem lia o faturamento. Agora os dois esperam o faturamento da venda (até 25 s, por causa do limite de 5 consultas por minuto no ML) antes de recarregar. Se passar disso, termina em segundo plano e aparece na próxima vez que o caso for aberto.
