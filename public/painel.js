@@ -665,6 +665,13 @@
       b.addEventListener("click", () => { f.desfecho = sel ? "" : k; f.pagina = 1; carregarDevolucoes(); });
       kp.append(b);
     }
+    // v1.30.8: casos cuja conta pede conferência (só quem vê custos)
+    if (d.conferirConta != null) {
+      const sel = f.desfecho === "conferir";
+      const b = h("button", { type: "button", class: `kpi des-conferir${sel ? " sel" : ""}`, "aria-pressed": String(sel), title: "Contas com algo para conferir com o Mercado Livre" }, "Conferir conta", h("b", {}, String(d.conferirConta)));
+      b.addEventListener("click", () => { f.desfecho = sel ? "" : "conferir"; f.pagina = 1; carregarDevolucoes(); });
+      kp.append(b);
+    }
     const corpo = $("#dv-linhas");
     corpo.replaceChildren();
     for (const o of d.itens) {
@@ -990,6 +997,10 @@
     const faixaOficial = c.totalMl == null ? null : c.provisorio
       ? h("div", { class: "faixa aviso-f" }, c.oficial ? "Provisório até o ML fechar a venda: " : "Estimativa: ", (c.provisorioMotivos || []).join("; ") + ".")
       : c.oficial ? h("div", { class: "faixa ok" }, "Conta fechada, com os valores do Mercado Livre.") : null;
+    // v1.30.8: "Conferir conta": o que pede um olho humano (nenhum valor é mudado por isso)
+    const faixaConferir = (c.conferir || []).length
+      ? h("div", { class: "faixa aviso-f conferir" }, h("strong", {}, "Conferir conta: "), c.conferir.join("; ") + ". Compare com a tela da venda no Mercado Livre.")
+      : null;
     const semDados = c.preco == null && !c.erroMl ? h("p", { class: "aviso" }, "Os valores do Mercado Livre ainda não foram lidos para esta venda.") : null;
     const total = h("div", { class: "conta-total" },
       h("div", {}, h("span", {}, "Total no Mercado Livre"), h("b", { class: (c.totalMl ?? 0) < 0 ? "neg" : "pos" }, sinal(c.totalMl))),
@@ -1059,7 +1070,7 @@
     // v1.19.0: recolhida por padrão; o resumo já mostra o resultado
     return h("details", { class: "faixa ml-info conta" },
       h("summary", {}, h("strong", {}, "Conta da venda"), c.resultado != null ? h("span", { class: c.resultado < 0 ? "neg" : "pos" }, ` · Resultado para a MCS: ${sinal(c.resultado)}`) : null, h("span", { class: "dica" }, " (clique para abrir)")),
-      faixaErro, semDados, faixaDesfeita, faixaOficial, dl, total, h("p", { class: "aviso" }, btAt, msgAt),
+      faixaErro, semDados, faixaDesfeita, faixaConferir, faixaOficial, dl, total, h("p", { class: "aviso" }, btAt, msgAt),
       dinheiro ? h("p", { class: "aviso" }, dinheiro) : null, reput, pendFaixa, blocoTiny, lanc, f);
   }
 

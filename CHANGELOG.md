@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.30.8 — 2026-12-04
+
+- **Aviso "Conferir conta".** A conta da venda mostra uma faixa "Conferir conta" quando algo pede um olho humano. Nenhum valor é mudado por causa dela. Os motivos:
+  - lançamento do Mercado Livre que a Central não sabe classificar, com a descrição e o valor;
+  - conta ainda estimada (pagamento no Mercado Pago não lido) mais de 7 dias depois da reclamação;
+  - conta ainda provisória mais de 45 dias depois;
+  - etiqueta digitada pela equipe diferente da cobrada pelo ML;
+  - erro ao ler o custo no Tiny quando ele é necessário.
+- **Cartão "Conferir conta" na aba Devoluções** (só para quem vê custos), com o número de casos dos últimos 120 dias e a lista ao clicar, em qualquer vista. As 7 vendas reais dos testes não geram aviso.
+
 ## v1.30.7 — 2026-12-04
 
 - **Reembolso pago pelo ML: conta igual à do ML.** Quando o ML cobre o reembolso ao comprador ("decidimos creditar o valor da venda"), o estorno da tarifa no pagamento faz parte desse reembolso e não volta para a MCS, e o ML cobra a tarifa de venda de novo no faturamento. A Central somava +6,97 de "cancelamento da tarifa" e ignorava a nova cobrança. Agora segue os lançamentos do ML: sem o estorno, e com a linha "Tarifa de venda cobrada de novo" em Cancelamentos. Ex.: venda 2000019302236556 (MCS-20261121-BJEJR3): a Central dava 37,57, e o ML mostra 23,63 (cancelamentos -6,97). Essa venda entrou nos testes com os dados reais do ML.

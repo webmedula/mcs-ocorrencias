@@ -30,6 +30,7 @@ main.largo { margin: 0 auto; padding: 24px; }
 .kpi.des-chat_ml { border-top-color: #c8412b; }
 .kpi.des-disputa_ganha, .kpi.des-finalizado_sem_disputa { border-top-color: var(--ok); }
 .kpi.des-disputa_perdida { border-top-color: #7a4cc2; }
+.kpi.des-conferir { border-top-color: #c8412b; }
 
 .duas { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .card-lista { flex: 1.1 1 460px; min-width: 0; background: #fff; border: 1px solid var(--borda); border-radius: 20px; overflow: hidden; }

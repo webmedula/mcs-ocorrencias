@@ -595,11 +595,13 @@ export async function contestarDevolucao(
 }
 
 // ---------- Lista da aba Devoluções ----------
-export function listarDevolucoes(filtro: { status?: string; desfecho?: string; q?: string; pagina: number; porPagina: number; filaDe?: number | null; vista?: string }) {
+export function listarDevolucoes(filtro: { status?: string; desfecho?: string; q?: string; pagina: number; porPagina: number; filaDe?: number | null; vista?: string; conferir?: number[] | null }) {
   const where: string[] = [];
   const args: (string | number)[] = [];
   // v1.22.0: como a lista de ocorrências, "Para tratar" (padrão) ou "Acompanhando no ML"; a busca acha tudo
-  const usaVista = !(filtro.q ?? "").trim() && filtro.filaDe == null && filtro.vista !== "todas";
+  // v1.30.8: cartão "Conferir conta": os casos cuja conta pede conferência, em qualquer vista
+  const usaVista = !(filtro.q ?? "").trim() && filtro.filaDe == null && filtro.vista !== "todas" && !filtro.conferir;
+  if (filtro.conferir) where.push(filtro.conferir.length ? `o.id IN (${filtro.conferir.map(() => "?").join(",")})` : "0"), args.push(...filtro.conferir);
   const PT = paraTratarSql("o.");
   if (usaVista) where.push(filtro.vista === "acompanhando" ? `NOT ${PT}` : PT);
   if (filtro.status && filtro.status in STATUS_DEVOLUCAO) { where.push("d.status = ?"); args.push(filtro.status); }
