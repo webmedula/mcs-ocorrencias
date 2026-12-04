@@ -537,10 +537,11 @@
     if (estado.msgItens) { msg.textContent = estado.msgItens; mostrar(msg, true); estado.msgItens = ""; }
     const kits = [...new Set(unidades.map((u) => u.kit).filter(Boolean))];
     const f = h("form", { class: "itens-tiny escolha", novalidate: true },
-      h("p", { class: "aviso" }, h("strong", {}, "No Tiny"), kits.length ? ` (kit ${kits.join(", ")} aberto nas unidades)` : "", ". Marque o que voltou na devolução:"),
+      h("p", { class: "aviso" }, h("strong", {}, "No Tiny"), kits.length ? ` (kit ${kits.join(", ")} aberto nas unidades)` : "", ". Marque o que voltou na devolução. O item desmarcado conta como \"ficou com o comprador\" (não é perda da MCS):"),
       // v1.29.0: pré-marcado pela quantidade que o ML informa; a equipe confere
       d.preMarcado ? h("p", { class: "faixa aviso-f" }, `Pré-marcado pelo Mercado Livre (${d.preMarcado}). Confira e ajuste se precisar.`) : null,
-      unidades.map((u, i) => h("label", { class: "caixa", for: `it-un-${i}` }, caixas[i], h("span", {}, rotuloUnidade(u)))),
+      unidades.map((u, i) => h("label", { class: "caixa", for: `it-un-${i}` }, caixas[i], h("span", {}, rotuloUnidade(u)),
+        !caixas[i].checked && u.estado === "nao_devolvida" ? h("small", { class: "ficou" }, " · ficou com o comprador") : null)),
       msg);
     // v1.27.0: marcar ou desmarcar já grava (sem botão); a lista da conferência abaixo se ajusta
     for (const cx of caixas) cx.addEventListener("change", () => f.requestSubmit());
@@ -763,8 +764,8 @@
       ? h("fieldset", { class: "unidades" }, h("legend", {}, escolhida ? "Itens da devolução" : "Como voltou cada unidade"),
           escolhida ? null : h("p", { class: "aviso" }, "Dica: marque no quadro Produto do pedido quais itens voltaram, e só eles aparecem aqui."),
           unidades.map((u, i) => h("div", { class: "unidade" }, h("label", { for: `dv-un-${i}` }, rotuloUnidade(u)), selUnid[i])),
-          fora.length ? h("p", { class: "aviso" }, `Fora da devolução: ${fora.map((u) => u.sku || u.titulo || "item").join(", ")}.`) : null,
-          d.custos ? h("p", { class: "aviso" }, "O custo das unidades com defeito ou que não voltaram entra sozinho em Produto perdido.") : null)
+          fora.length ? h("p", { class: "aviso" }, `Ficou com o comprador (fora da devolução, não é perda): ${fora.map((u) => u.sku || u.titulo || "item").join(", ")}.`) : null,
+          d.custos ? h("p", { class: "aviso" }, "O custo das unidades com defeito ou que não voltaram entra sozinho em Produto perdido. \"Não voltou\" é para o que deveria ter voltado e não veio; o que o comprador quis ficar se desmarca no quadro Produto do pedido.") : null)
       : null;
     const formConf = h("form", { class: "acao conf-produto", novalidate: true },
       h("h3", {}, "Conferência do produto"),
