@@ -458,13 +458,16 @@ export function statusFaturamento() {
 }
 
 /** Lançamentos do faturamento ligados ao pedido, ou aos envios dele (ida e devolução) quando o ML não traz o pedido na linha. */
-export function lancamentosDoPedido(pedido: string, envios: (string | null | undefined)[] = []) {
+export function lancamentosDoPedido(pedido: string, envios: (string | null | undefined)[] = [], carrinho: string | null = null) {
   const ids = [...new Set(envios.filter((e): e is string => Boolean(e)))];
   const porEnvio = ids.length ? ` OR envio_id IN (${ids.map(() => "?").join(",")})` : "";
+  // v1.30.2: lançamento sem a venda vem com o carrinho (shipping_info.pack_id) no lugar dela
+  // (só a etiqueta de devolução: outras linhas do carrinho podem ser de outra venda dele)
+  const porCarrinho = carrinho && carrinho !== pedido ? " OR (pedido = ? AND categoria = 'etiqueta_devolucao')" : "";
   return db.prepare(
     `SELECT detail_id, periodo, categoria, tipo, subtipo, descricao, valor_centavos, bruto_centavos, data, envio_id, pedido, debitado, mercado, anula_id
-     FROM ml_faturamento WHERE pedido = ?${porEnvio} ORDER BY data, detail_id`,
-  ).all(pedido, ...ids) as any[];
+     FROM ml_faturamento WHERE pedido = ?${porEnvio}${porCarrinho} ORDER BY data, detail_id`,
+  ).all(pedido, ...ids, ...(porCarrinho ? [carrinho] : [])) as any[];
 }
 
 // ---------- Conta da venda (gravada por ocorrência) ----------
@@ -551,7 +554,7 @@ export function faturamentosPendentes(limite = 4): { id: number; pedido: string 
      LEFT JOIN devolucoes d ON d.ocorrencia_id = o.id
      WHERE o.pedido IS NOT NULL AND o.pedido != '' AND o.anonimizada = 0 AND c.preco_centavos IS NOT NULL
        AND (c.fat_venda_em IS NULL OR (c.fat_venda_em < datetime('now','-1 day')
-         AND (c.liberado IS NOT 1 OR d.status IN ('aguardando_liberacao','liberada','em_transito','recebida','em_contestacao') OR c.fat_venda_em < datetime('now','-7 days'))
+         AND (c.liberado IS NOT 1 OR d.status IN ('aguardando_liberacao','liberada','em_transito','recebida','conferida','nao_entregue','em_contestacao') OR c.fat_venda_em < datetime('now','-7 days'))
          AND o.criado_em > datetime('now','-120 days')))
      ORDER BY c.fat_venda_em IS NOT NULL, o.criado_em DESC LIMIT ?`,
   ).all(limite) as { id: number; pedido: string }[];
@@ -619,7 +622,7 @@ export function contaDa(ocId: number): any | null {
   const c = db.prepare("SELECT c.*, o.pedido FROM conta_venda c JOIN ocorrencias o ON o.id = c.ocorrencia_id WHERE c.ocorrencia_id = ?").get(ocId) as any | undefined;
   if (!c) return null;
   const envioVolta = (db.prepare("SELECT envio_id FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as { envio_id: string | null } | undefined)?.envio_id ?? null;
-  const lanc = lancamentosDoPedido(c.pedido, [c.envio_ida_id, envioVolta]);
+  const lanc = lancamentosDoPedido(c.pedido, [c.envio_ida_id, envioVolta], c.carrinho ?? null);
   const soma = (cat: Categoria) => lanc.filter((l) => l.categoria === cat).reduce((t, l) => t + l.valor_centavos, 0);
   // Custos lançados na devolução (v1.10.2): entram aqui, para a conta ter tudo num lugar só
   const dev = db.prepare("SELECT status, origem, conferencia, frete_centavos, frete_origem, frete_ml_centavos, perda_centavos, outros_centavos, recuperado_centavos, itens_json FROM devolucoes WHERE ocorrencia_id = ?").get(ocId) as
@@ -743,7 +746,7 @@ const DEVOLUCAO_ABERTA = new Set(["aguardando_liberacao", "liberada", "em_transi
 /** v1.26.0: com o pagamento no Mercado Pago guardado, a conta passa a ser a do ML (contaPeloMl), sem regras deduzidas.
  *  Fica marcada como provisória enquanto o ML ainda pode mudar algo: dinheiro retido, faturamento da venda ainda não lido,
  *  devolução em andamento. Sem o pagamento, fica a conta calculada (v1.25), marcada como estimativa. */
-function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string; frete_origem: string | null; recuperado_centavos: number | null } | null,
+function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string; frete_origem: string | null; recuperado_centavos: number | null; frete_ml_centavos?: number | null } | null,
   freteDevolucao: number | null, v: { custoConta: number | null }, outrosDevolucao: number): any {
   let pags: PagamentoMp[] = [];
   try { pags = c.pagamento_mp_json ? JSON.parse(c.pagamento_mp_json) : []; } catch { pags = []; }
@@ -751,10 +754,16 @@ function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string
     return { ...out, oficial: false, provisorio: out.totalMl != null, provisorioMotivos: out.totalMl != null ? ["conta estimada: o pagamento no Mercado Pago ainda não foi lido"] : [] };
   }
   const k = contaPeloMl(pags, lanc);
-  // Etiqueta de devolução: a cobrada no faturamento; enquanto não aparece, a digitada pela equipe na devolução
-  const etiqueta = k.etiqueta ?? freteDevolucao;
-  const etiquetaOrigem = k.etiqueta != null ? "faturamento" : freteDevolucao != null ? "devolucao_manual" : null;
-  const totalMl = k.total - (k.etiqueta == null ? freteDevolucao ?? 0 : 0);
+  // Etiqueta de devolução: a cobrada no faturamento; enquanto não aparece, a digitada pela equipe na devolução.
+  // v1.30.2: sem nenhuma das duas, a prevista (mensagem do mediador ou custo do envio de volta no ML) entra como provisória
+  // enquanto a devolução não fecha, como a tela da venda do ML já mostra (ex.: MCS-20261125-JYRCZW, tarifa de devolução
+  // 19,58 na venda e ainda fora do faturamento). Devolução encerrada sem cobrança: a prevista sai.
+  const prevista = k.etiqueta == null && freteDevolucao == null && dev && !["encerrada", "cancelada"].includes(dev.status)
+    ? c.etiqueta_prevista_centavos ?? dev.frete_ml_centavos ?? null : null;
+  const etiqueta = k.etiqueta ?? freteDevolucao ?? prevista;
+  const etiquetaOrigem = k.etiqueta != null ? "faturamento" : freteDevolucao != null ? "devolucao_manual"
+    : prevista != null ? (c.etiqueta_prevista_centavos != null ? "mediador" : "ml_previsto") : null;
+  const totalMl = k.total - (k.etiqueta == null ? freteDevolucao ?? prevista ?? 0 : 0);
   const outrosCreditos = Math.max(k.outrosCreditos, dev?.recuperado_centavos ?? 0);
   const resultado = totalMl + outrosCreditos - (v.custoConta ?? 0) - outrosDevolucao;
   const motivos: string[] = [];
@@ -763,6 +772,7 @@ function aplicarContaPeloMl(out: any, c: any, lanc: any[], dev: { status: string
   const devAberta = dev != null && DEVOLUCAO_ABERTA.has(dev.status);
   if (devAberta) motivos.push("devolução em andamento: o ML ainda pode cobrar a etiqueta ou devolver tarifas");
   if (k.etiqueta == null && freteDevolucao != null) motivos.push("etiqueta de devolução digitada pela equipe, ainda não cobrada no faturamento");
+  if (prevista != null) motivos.push(`etiqueta de devolução prevista (${(prevista / 100).toFixed(2).replace(".", ",")}), ainda não cobrada no faturamento`);
   return {
     ...out,
     oficial: true, provisorio: motivos.length > 0, provisorioMotivos: motivos, faturamentoVendaEm: c.fat_venda_em ?? null,

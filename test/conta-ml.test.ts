@@ -110,6 +110,25 @@ describe("contaDa usa a conta do ML quando o pagamento foi lido", () => {
     expect(c.provisorioMotivos.join(" ")).toMatch(/faturamento desta venda ainda não foi lido/);
   });
 
+  it("etiqueta prevista entra como provisória até o faturamento cobrar; devolução encerrada sem cobrança, sai (v1.30.2)", () => {
+    const f = FIX["2000019315862678"];
+    // mesmo pagamento da venda de -81,15 (sem faturamento, sem etiqueta): -27,05; com a prevista de 54,10, -81,15
+    const id = caso("9990003", { preco_centavos: 56900, liberado: 1, pagamento_mp_json: JSON.stringify(f.pagamentos), fat_venda_em: "2026-12-02 10:00:00", etiqueta_prevista_centavos: 5410 }, { status: "conferida" });
+    const c = contaDa(id);
+    expect(c).toMatchObject({ oficial: true, provisorio: true, totalMl: -81.15, etiqueta: 54.1, etiquetaOrigem: "mediador" });
+    expect(c.provisorioMotivos.join(" ")).toMatch(/etiqueta de devolução prevista \(54,10\)/);
+    db.prepare("UPDATE devolucoes SET status = 'encerrada' WHERE ocorrencia_id = ?").run(id);
+    expect(contaDa(id)).toMatchObject({ totalMl: -27.05, etiqueta: null });
+  });
+
+  it("etiqueta cobrada no faturamento só com o carrinho (sem a venda) também entra (v1.30.2)", () => {
+    const f = FIX["2000019315862678"];
+    const id = caso("9990004", { preco_centavos: 56900, liberado: 1, pagamento_mp_json: JSON.stringify(f.pagamentos), fat_venda_em: "2026-12-02 10:00:00", carrinho: "2000088887777" }, { status: "encerrada" });
+    gravarLancamentos([{ charge_info: { detail_id: 99887766, detail_amount: 19.58, detail_type: "CHARGE", detail_sub_type: "CXDE", transaction_detail: "Tarifa de envio de devolução", creation_date_time: "2026-12-01T10:00:00" },
+      shipping_info: { pack_id: 2000088887777, shipping_id: 1 }, sales_info: [] }], "venda");
+    expect(contaDa(id)).toMatchObject({ etiqueta: 19.58, etiquetaOrigem: "faturamento" });
+  });
+
   it("sem o pagamento do Mercado Pago: fica a conta calculada, marcada como estimativa", () => {
     const id = caso("9990002", { preco_centavos: 4056, tarifa_centavos: 466, frete_ida_centavos: 745, pagamento_status: "approved", liberado: 1 });
     expect(contaDa(id)).toMatchObject({ oficial: false, provisorio: true, totalMl: 28.45 });

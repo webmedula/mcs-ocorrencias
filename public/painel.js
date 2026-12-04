@@ -962,7 +962,8 @@
     if (!c) return o.origem === "ml" ? h("p", { class: "aviso" }, "Conta da venda ainda não consultada no Mercado Livre. Ela é montada sozinha na próxima sincronização.") : null;
     const recarregar = async () => { await selecionar(o.protocolo, false); await carregarLista(); };
     const etiquetaNota = c.etiquetaOrigem === "faturamento" ? " (confirmada no faturamento)" : c.etiquetaOrigem === "devolucao" ? " (custo do envio da devolução no ML)"
-      : c.etiquetaOrigem === "devolucao_manual" ? " (lançada na devolução)" : c.etiquetaOrigem === "mediador" ? " (prevista, pela mensagem do mediador)" : "";
+      : c.etiquetaOrigem === "devolucao_manual" ? " (lançada na devolução)" : c.etiquetaOrigem === "mediador" ? " (prevista pela mensagem do mediador, ainda não cobrada no faturamento)"
+      : c.etiquetaOrigem === "ml_previsto" ? " (prevista pelo ML, ainda não cobrada no faturamento)" : "";
     // v1.10.4: mesma ordem do "Recebimento" do ML (preço, tarifa, envios, cancelamentos, total), só com dados reais
     const origemTxt = (o2) => (o2 === "mercado_livre" ? "" : o2 === "pagamento" ? " (pelo pagamento do ML)" : o2 === "faturamento" ? " (crédito no faturamento do ML)" : o2 === "venda_cancelada" ? " (venda cancelada: o ML desfaz o frete)" : "");
     const custoLinha = c.custoProduto == null ? null : c.custoConta == null ? { info: c.custoProduto } : -c.custoConta;
