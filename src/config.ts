@@ -26,7 +26,7 @@ export const config = {
   // Tiny (API v2 por token). Vazio = integração desligada.
   tinyToken: env.TINY_TOKEN ?? "",
   tinyBaseUrl: env.TINY_BASE_URL ?? "https://api.tiny.com.br/api2",
-  // v1.30.3: natureza de operação da nota de entrada de devolução (id cadastrado no Tiny); vazio = pelo nome
+  // v1.30.2: natureza de operação da nota de entrada de devolução (id cadastrado no Tiny); vazio = pelo nome
   tinyNaturezaDevolucaoId: env.TINY_NATUREZA_DEVOLUCAO_ID ?? "",
   tinyNaturezaDevolucao: env.TINY_NATUREZA_DEVOLUCAO ?? "Devolução de venda",
   // Custo do produto na conta da venda (v1.10.0): "custo" = preço de custo do cadastro; "medio" = custo médio
