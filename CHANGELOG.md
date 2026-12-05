@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.31.1 — 2026-12-05
+
+- **Menu lateral em novos grupos.** As telas da Análise saem do grupo "Mercado Livre" e ficam soltas em três grupos: Vendas ML (Hoje, Operação, Desempenho, Promoções, Acompanhamento), Produtos e estoque (Reposição, Compras, Custos) e Crescimento (Radar de produtos, Vídeos, Recriar anúncios). Cada item abre a Análise já na tela certa. Só muda `public/mcs-menu.js`; nada muda no funcionamento da Central.
+
 ## v1.31.0 — 2026-12-04
 
 - **Porta de entrada dos sistemas internos (app.mcs.ind.br).** Página nova com um cartão para cada sistema da MCS (Ocorrências, Perguntas do ML, Análise de Mercado, Recriar anúncios, Pedidos & NF, Etiquetas, Dashboard e Backup Tiny), nos mesmos grupos do menu lateral e no padrão visual comum. Cada sistema continua no seu endereço; a página só leva até ele. Ela é servida por esta Central: quando o endereço aberto é `app.mcs.ind.br`, a raiz mostra a porta de entrada em vez do formulário. Basta acrescentar o domínio `app.mcs.ind.br` ao serviço da Central. Outros endereços: variável `PORTAL_HOSTS` (separados por vírgula). Também abre em `/entrada` em qualquer endereço da Central.
