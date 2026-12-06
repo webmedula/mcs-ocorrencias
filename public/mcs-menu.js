@@ -1,5 +1,5 @@
 /* =====================================================================
-   Menu lateral MCS Brasil — v2.1.0
+   Menu lateral MCS Brasil — v2.1.1
    O mesmo arquivo em todos os sistemas. Monta, do lado esquerdo, a lista
    de todos os sistemas da MCS, com o sistema aberto destacado e as telas
    dele logo abaixo.
@@ -28,6 +28,9 @@
    celular). Abre, do lado direito, o chat do Gerente IA (URL_IA/chat),
    que sabe em que tela a pessoa está. O login do chat é o mesmo da
    Central de Ocorrências. URL_IA vazio = botão some.
+   v2.1.1: o visual do botão e do painel do chat fica no mcs-tema.css
+   (a CSP da Central bloqueia estilo criado por script); botão no
+   mesmo formato dos itens do menu.
    ===================================================================== */
 (function () {
   'use strict';
@@ -147,7 +150,7 @@
       });
     });
     h += '</div>';
-    if (URL_IA) h += '<div class="mcs-lat-ia-caixa"><button type="button" class="mcs-lat-ia" data-nome="Perguntar à IA" title="Tire dúvidas sobre esta tela e peça dicas da operação">' + icone('ia') + '<span class="mcs-lat-txt">Perguntar à IA</span></button></div>';
+    if (URL_IA) h += '<div class="mcs-lat-ia-caixa"><button type="button" class="mcs-lat-ia" data-nome="Perguntar à IA" title="Tire dúvidas sobre esta tela e peça dicas da operação" aria-expanded="false">' + icone('ia') + '<span class="mcs-lat-txt">Perguntar à IA</span></button></div>';
     h += '<div class="mcs-lat-pe">MCS Brasil · sistemas internos</div>';
     aside.innerHTML = h;
     var estilo = document.createElement('style');
@@ -209,23 +212,6 @@
   }
 
   function montarIA(aside) {
-    var estilo = document.createElement('style');
-    estilo.textContent =
-      '.mcs-lat-ia-caixa{padding:8px 10px 10px;border-top:1px solid var(--mcs-borda,#eadfd6)}' +
-      '.mcs-lat-ia{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:10px;cursor:pointer;font:inherit;font-size:14px;font-weight:700;color:#fff;background:var(--mcs-marca,#c73e00)}' +
-      '.mcs-lat-ia:hover{background:var(--mcs-marca-escura,#9e3000)}.mcs-lat-ia .mcs-ic{color:#fff}' +
-      '.mcs-lat-ia:focus-visible,.mcs-ia-bolha:focus-visible,.mcs-ia-fechar:focus-visible{outline:3px solid var(--mcs-laranja,#f55000);outline-offset:2px}' +
-      'body.mcs-lateral-recolhida .mcs-lat-ia{justify-content:center;padding:0}' +
-      '.mcs-ia{position:fixed;top:0;right:0;bottom:0;z-index:60;width:min(440px,100vw);display:flex;flex-direction:column;background:var(--mcs-cartao,#fff);border-left:1px solid var(--mcs-borda,#eadfd6);box-shadow:-12px 0 40px rgba(35,26,21,.18);transform:translateX(102%);transition:transform .2s ease;visibility:hidden}' +
-      'body.mcs-ia-aberta .mcs-ia{transform:none;visibility:visible}' +
-      '.mcs-ia-topo{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 16px;border-bottom:1px solid var(--mcs-borda,#eadfd6)}' +
-      '.mcs-ia-topo strong{flex:1;font-family:var(--mcs-titulo,inherit);font-size:16px;color:var(--mcs-texto,#231a15)}.mcs-ia-topo .mcs-ic{color:var(--mcs-marca,#c73e00)}' +
-      '.mcs-ia-fechar{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--mcs-suave,#6b5e56);cursor:pointer}.mcs-ia-fechar:hover{background:var(--mcs-fundo,#f6f1ec)}' +
-      '.mcs-ia iframe{flex:1;width:100%;border:0;background:var(--mcs-fundo,#f6f1ec)}' +
-      '.mcs-ia-bolha{display:none;position:fixed;right:16px;bottom:16px;z-index:55;width:56px;height:56px;border:0;border-radius:50%;place-items:center;cursor:pointer;color:#fff;background:var(--mcs-marca,#c73e00);box-shadow:0 6px 20px rgba(35,26,21,.3)}.mcs-ia-bolha .mcs-ic{width:26px;height:26px;color:#fff}' +
-      '@media (max-width:900px){.mcs-ia-bolha{display:grid}body.mcs-ia-aberta .mcs-ia-bolha{display:none}}' +
-      '@media print{.mcs-ia,.mcs-ia-bolha{display:none!important}}';
-    document.head.appendChild(estilo);
 
     var painel = document.createElement('div');
     painel.className = 'mcs-ia';
@@ -261,9 +247,10 @@
       } else avisarTela();
       document.body.classList.add('mcs-ia-aberta');
       document.body.classList.remove('mcs-lateral-aberta');
+      aside.querySelector('.mcs-lat-ia').setAttribute('aria-expanded', 'true');
       setTimeout(function () { try { frame.focus(); } catch (e) { /* nada */ } }, 220);
     }
-    function fechar() { document.body.classList.remove('mcs-ia-aberta'); }
+    function fechar() { document.body.classList.remove('mcs-ia-aberta'); aside.querySelector('.mcs-lat-ia').setAttribute('aria-expanded', 'false'); }
     aside.querySelector('.mcs-lat-ia').addEventListener('click', function () {
       if (document.body.classList.contains('mcs-ia-aberta')) fechar(); else abrir();
     });
