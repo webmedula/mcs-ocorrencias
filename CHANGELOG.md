@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.32.1 — 2026-12-06
+
+- **Botão "Perguntar à IA" funcionando na Central.** A política de segurança (CSP) do painel bloqueava o estilo que o menu criava por script, e o painel do chat não abria ao clicar. O visual do botão e do chat passou para o `mcs-tema.css` (`mcs-menu.js` v2.1.1).
+- **Botão no mesmo formato dos itens do menu** (ícone e texto, mesmo tamanho), em vez do botão laranja grande.
+
 ## v1.32.0 — 2026-12-06
 
 - **Botão "Perguntar à IA" no menu lateral** (`public/mcs-menu.js` v2.1.0, igual em todos os sistemas). Abre, do lado direito, o chat do Gerente IA, que sabe em que tela a pessoa está: explica a tela e os processos (a partir de um manual dos sistemas escrito no Gerente) e dá dicas com os dados reais. No celular aparece também um botão redondo no canto.
