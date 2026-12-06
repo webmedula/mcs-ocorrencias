@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.32.0 — 2026-12-06
+
+- **Botão "Perguntar à IA" no menu lateral** (`public/mcs-menu.js` v2.1.0, igual em todos os sistemas). Abre, do lado direito, o chat do Gerente IA, que sabe em que tela a pessoa está: explica a tela e os processos (a partir de um manual dos sistemas escrito no Gerente) e dá dicas com os dados reais. No celular aparece também um botão redondo no canto.
+- **Login do chat = login da Central.** Rota nova `POST /api/admin/ia/conferir-login`, só para a chave do Gerente IA (`mcsia_`): recebe e-mail e senha, responde nome e perfil se conferem, e não cria sessão. Usa o mesmo limite de tentativas do login do painel e grava no registro de atividades ("chat do Gerente IA"). O perfil Atendimento continua sem ver valores também no chat.
+- **CSP do painel libera o chat** (`frame-src` com o endereço do Gerente). Variável opcional `GERENTE_CHAT_URL` (padrão `https://gerente.mcs.ind.br`).
+
 ## v1.31.1 — 2026-12-05
 
 - **Menu lateral em novos grupos.** As telas da Análise saem do grupo "Mercado Livre" e ficam soltas em três grupos: Vendas ML (Hoje, Operação, Desempenho, Promoções, Acompanhamento), Produtos e estoque (Reposição, Compras, Custos) e Crescimento (Radar de produtos, Vídeos, Recriar anúncios). Cada item abre a Análise já na tela certa. Só muda `public/mcs-menu.js`; nada muda no funcionamento da Central.

@@ -34,6 +34,8 @@ app.use(
         fontSrc: ["'self'"],
         imgSrc: ["'self'", "blob:", "data:"],
         connectSrc: ["'self'"],
+        // v1.32.0: o chat do Gerente IA (botão "Perguntar à IA" do menu lateral) abre num painel ao lado
+        frameSrc: ["'self'", config.gerenteChatUrl],
         frameAncestors: ["'none'"],
       },
     },
