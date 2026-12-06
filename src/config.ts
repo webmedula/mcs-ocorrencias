@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.31.1",
+  version: "1.32.0",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -68,6 +68,8 @@ export const config = {
   pesquisaSatisfacao: (env.PESQUISA_SATISFACAO ?? "true").trim().toLowerCase() !== "false",
   pesquisaHoras: Math.max(0, Number(env.PESQUISA_HORAS ?? 2) || 0),
   publicUrl: env.PUBLIC_URL ?? "http://localhost:3000",
+  // v1.32.0: endereço do Gerente IA, onde abre o chat do botão "Perguntar à IA" (liberado na CSP do painel)
+  gerenteChatUrl: (env.GERENTE_CHAT_URL ?? "https://gerente.mcs.ind.br").trim().replace(/\/+$/, ""),
   // Painel interno: o primeiro gerente é criado a partir destas variáveis (só se ainda não houver usuários).
   adminEmail: (env.ADMIN_EMAIL ?? "").trim().toLowerCase(),
   adminPassword: env.ADMIN_PASSWORD ?? "",

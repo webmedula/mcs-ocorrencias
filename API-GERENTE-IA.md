@@ -1,4 +1,4 @@
-# API do Gerente IA — Central de Ocorrências v1.31.1
+# API do Gerente IA — Central de Ocorrências v1.32.0
 
 Documento para configurar o serviço **mcs-gerente** (ou qualquer automação) para consultar a Central.
 
@@ -86,3 +86,10 @@ A lista devolve `{ itens, total, pagina, porPagina, contagem }`, com 25 itens po
 ## Dados pessoais
 
 As respostas trazem nome, e-mail e telefone dos clientes (LGPD). Use a chave só em serviços seus, nunca a coloque em código público e revogue se houver suspeita de vazamento.
+
+## Login do chat dos painéis (v1.32.0)
+
+`POST /api/admin/ia/conferir-login` com `Authorization: Bearer mcsia_...` e corpo `{ "email", "senha", "ip"? }`.
+Responde `200 { id, nome, email, papel }` quando a senha confere, `401` quando não, `403` sem a chave do Gerente IA
+e `429` depois de 10 tentativas em 15 minutos. Não cria sessão nem cookie; o acesso aparece no registro de atividades.
+É o que o Gerente usa para o chat "Perguntar à IA" entrar com o mesmo e-mail e senha da Central.

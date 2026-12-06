@@ -86,6 +86,29 @@ admin.get("/me", (req, res) => {
   res.json({ tipo: "usuario", id: a.id, nome: a.nome, email: a.email, papel: a.papel, avisarEmail: Boolean(av?.avisar_email) });
 });
 
+// ---------- Login do chat do Gerente IA (v1.32.0) ----------
+// O assistente que aparece no menu lateral dos painéis (botão "Perguntar à IA") roda no Gerente IA.
+// Para não criar outra senha, a pessoa entra com o MESMO e-mail e senha da Central: o Gerente manda
+// os dados para cá com a chave dele (mcsia_), e a Central só responde se a senha confere e qual é o
+// perfil. Não cria sessão nem cookie aqui; o registro de atividades guarda o acesso.
+admin.post("/ia/conferir-login", limiteLogin, (req, res) => {
+  if (req.ator?.tipo !== "ia") return res.status(403).json({ erro: "Só a chave do Gerente IA pode conferir login." });
+  const p = z
+    .object({ email: z.string().trim().toLowerCase().max(160), senha: z.string().max(200), ip: z.string().max(64).optional() })
+    .safeParse(req.body);
+  if (!p.success) return res.status(400).json({ erro: "Informe e-mail e senha." });
+  const u = db.prepare("SELECT * FROM usuarios WHERE email = ?").get(p.data.email) as any | undefined;
+  const ok = u ? conferirSenha(p.data.senha, u.senha_hash) : (gastarTempo(p.data.senha), false);
+  const detalhe = `chat do Gerente IA${p.data.ip ? ` (IP ${p.data.ip})` : ""}`;
+  if (!u || !ok || !u.ativo) {
+    registrar("login_falha", { usuarioId: u?.id, email: p.data.email, detalhe: u && ok && !u.ativo ? `${detalhe}: conta desativada` : detalhe, req });
+    if (u) checarFalhas(p.data.email);
+    return res.status(401).json({ erro: "E-mail ou senha incorretos." });
+  }
+  registrar("login_ok", { usuarioId: u.id, email: u.email, detalhe, req });
+  res.json({ id: u.id, nome: u.nome, email: u.email, papel: u.papel });
+});
+
 // Tudo abaixo exige estar logado (pessoa ou chave do Gerente IA)
 
 // ---------- Recuperação de senha por e-mail (v1.3.0) ----------
