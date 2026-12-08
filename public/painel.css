@@ -251,6 +251,16 @@ fieldset.unidades { border: 1px solid var(--borda); border-radius: 12px; padding
 fieldset.unidades legend { font-weight: 600; font-size: .9rem; padding: 0 4px; }
 fieldset.unidades .unidade { margin-top: 8px; }
 fieldset.unidades .unidade small { color: var(--suave); font-weight: 400; }
+/* v1.33.0: análise de qualidade (defeito de funcionamento) */
+fieldset.qualidade { border: 1px solid var(--borda); border-left: 4px solid var(--mcs-laranja, #f55000); border-radius: 12px; padding: 8px 12px 12px; margin: 10px 0 6px; }
+fieldset.qualidade legend { font-weight: 600; font-size: .95rem; padding: 0 4px; color: var(--mcs-marca, #c73e00); }
+fieldset.qualidade label, fieldset.qualidade .rot { display: block; margin-top: 10px; }
+fieldset.qualidade .rot { font-weight: 700; font-size: .875rem; }
+fieldset.qualidade textarea { width: 100%; }
+fieldset.qualidade .radios { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 4px; }
+fieldset.qualidade label.op-radio { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; cursor: pointer; }
+fieldset.qualidade label.op-radio input { width: 18px; height: 18px; margin: 0; accent-color: var(--mcs-laranja, #f55000); }
+.faixa.risco-f { background: var(--mcs-erro-claro, #fdecea); color: var(--mcs-erro, #b3261e); margin-top: 8px; }
 /* v1.20.1: escolha dos itens da devolução no quadro do produto */
 .itens-tiny.escolha label.caixa { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-weight: 400; cursor: pointer; }
 .itens-tiny.escolha label.caixa input { width: auto; min-height: 0; margin-top: 3px; }

@@ -603,7 +603,7 @@ export function contasPendentes(limite = 20): { id: number; pedido: string }[] {
 
 // ---------- Venda desfeita e custo do produto que entra no resultado (v1.10.1) ----------
 const PAGAMENTO_DESFEITO = new Set(["refunded", "charged_back", "cancelled"]);
-const CONFERENCIA_COM_PERDA = new Set(["danificado", "incompleto", "diferente", "sem_produto", "outro"]);
+const CONFERENCIA_COM_PERDA = new Set(["defeito_funcionamento", "danificado", "incompleto", "diferente", "sem_produto", "outro"]);
 
 export interface EntradaSituacao {
   preco: number | null; reembolso: number | null; pagamentoStatus: string | null;

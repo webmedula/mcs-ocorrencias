@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.32.1",
+  version: "1.33.0",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -152,6 +152,7 @@ export const STATUS_DEVOLUCAO = {
 // Estado em que o produto voltou (conferência feita pelo colaborador)
 export const CONFERENCIAS = {
   ok: "Voltou em bom estado",
+  defeito_funcionamento: "Voltou com defeito de funcionamento",
   danificado: "Voltou danificado",
   incompleto: "Voltou incompleto",
   diferente: "Voltou um produto diferente",
@@ -170,6 +171,25 @@ export const ESTADOS_UNIDADE = {
 export type EstadoUnidade = keyof typeof ESTADOS_UNIDADE;
 /** Unidades cujo custo entra como produto perdido. */
 export const UNIDADE_COM_PERDA = new Set<string>(["defeito", "nao_voltou"]);
+
+// v1.33.0: análise de qualidade, quando o produto voltou com defeito de funcionamento (registro para o Inmetro)
+export const RISCOS_SEGURANCA = { sim: "Sim", nao: "Não", em_analise: "Em análise" } as const;
+export const SOLUCOES_CONSUMIDOR = {
+  reembolso: "Reembolso",
+  troca: "Troca por outro produto",
+  reparo: "Conserto / reparo",
+  credito: "Crédito ou desconto",
+  nenhuma: "Nenhuma (fora da garantia)",
+  pendente: "Ainda não definida",
+} as const;
+export const TRATATIVAS_FABRICANTE = {
+  nao_acionado: "Ainda não acionado",
+  aguardando: "Aguardando retorno",
+  reconheceu: "Fabricante reconheceu o defeito",
+  nao_reconheceu: "Fabricante não reconheceu o defeito",
+  resolvido: "Resolvido com o fabricante",
+  nao_se_aplica: "Não se aplica",
+} as const;
 
 export type StatusDevolucao = keyof typeof STATUS_DEVOLUCAO;
 export type Conferencia = keyof typeof CONFERENCIAS;

@@ -5,9 +5,13 @@
   const STATUS_INT = { nova: "Nova", em_analise: "Em análise", aguardando_cliente: "Aguardando cliente", resolvida: "Resolvida" };
   const PAPEL = { gerente: "Gerente", atendimento: "Atendimento" };
   const CONFERENCIA = {
-    ok: "Voltou em bom estado", danificado: "Voltou danificado", incompleto: "Voltou incompleto",
+    ok: "Voltou em bom estado", defeito_funcionamento: "Voltou com defeito de funcionamento", danificado: "Voltou danificado", incompleto: "Voltou incompleto",
     diferente: "Voltou um produto diferente", sem_produto: "A caixa veio sem o produto", outro: "Outro problema",
   };
+  // v1.33.0: análise de qualidade quando o produto volta com defeito de funcionamento (registro para o Inmetro)
+  const RISCO_SEG = { sim: "Sim", nao: "Não", em_analise: "Em análise" };
+  const SOLUCAO_CONS = { reembolso: "Reembolso", troca: "Troca por outro produto", reparo: "Conserto / reparo", credito: "Crédito ou desconto", nenhuma: "Nenhuma (fora da garantia)", pendente: "Ainda não definida" };
+  const TRATATIVA_FAB = { nao_acionado: "Ainda não acionado", aguardando: "Aguardando retorno", reconheceu: "Fabricante reconheceu o defeito", nao_reconheceu: "Fabricante não reconheceu o defeito", resolvido: "Resolvido com o fabricante", nao_se_aplica: "Não se aplica" };
   // v1.20.0: como voltou cada unidade do pedido (itens do Tiny)
   const ESTADO_UNIDADE = { ok: "Voltou em bom estado", defeito: "Voltou com defeito ou danificada", nao_voltou: "Não voltou", nao_devolvida: "Cliente ficou com o item" };
   // Motivos de contestação do ML (SRF2..SRF7); "conf" liga com o resultado da conferência
@@ -730,6 +734,40 @@
     const motivoReal = h("input", { type: "text", id: "dv-motivo", maxlength: "200", placeholder: "Ex.: arrependimento, defeito, produto errado", value: d.motivoReal || "" });
     const confObs = h("textarea", { id: "dv-obs", rows: "2", maxlength: "1000", placeholder: "Estado da caixa e do produto, o que faltou, etc." }, d.conferenciaObs || "");
     const confMsg = h("p", { class: "msg-ok oculto", role: "status" });
+    // v1.33.0: análise de qualidade (abre quando "Voltou com defeito de funcionamento")
+    const q = d.qualidade || {};
+    const qLote = h("input", { type: "text", id: "dv-q-lote", maxlength: "120", placeholder: "Identificação do lote", value: q.lote || "" });
+    const qRiscos = Object.entries(RISCO_SEG).map(([k, v]) => {
+      const r = h("input", { type: "radio", name: "dv-q-risco", id: `dv-q-risco-${k}`, value: k, checked: q.risco === k });
+      return [r, h("label", { for: `dv-q-risco-${k}`, class: "op-radio" }, r, " " + v)];
+    });
+    const riscoAtual = () => (qRiscos.find(([r]) => r.checked)?.[0].value) || null;
+    const qSolucao = h("select", { id: "dv-q-solucao" }, h("option", { value: "" }, "Escolha"),
+      Object.entries(SOLUCAO_CONS).map(([k, v]) => h("option", { value: k, selected: k === q.solucao }, v)));
+    const qAnalise = h("textarea", { id: "dv-q-analise", rows: "3", maxlength: "3000", placeholder: "Descrever o defeito constatado e sua possível causa." }, q.analise || "");
+    const qFab = h("select", { id: "dv-q-fab" }, h("option", { value: "" }, "Escolha"),
+      Object.entries(TRATATIVA_FAB).map(([k, v]) => h("option", { value: k, selected: k === q.fabricante }, v)));
+    const qAcao = h("textarea", { id: "dv-q-acao", rows: "3", maxlength: "3000", placeholder: "Resposta da fábrica, correção realizada e acompanhamento dos próximos lotes." }, q.acaoCorretiva || "");
+    const alertaRisco = h("p", { class: "faixa risco-f oculto", role: "alert" }, "Risco à segurança marcado como Sim: separe o produto, não volte ao estoque e avise o responsável pela qualidade.");
+    const atualizaRisco = () => mostrar(alertaRisco, riscoAtual() === "sim");
+    for (const [r] of qRiscos) r.addEventListener("change", atualizaRisco);
+    atualizaRisco();
+    const blocoQualidade = h("fieldset", { class: "qualidade" },
+      h("legend", {}, "Análise de qualidade"),
+      h("p", { class: "aviso" }, "Registro do defeito para o controle de qualidade (Inmetro e fabricante)."),
+      q.por ? h("p", { class: "aviso" }, `Atualizada por ${q.por} em ${fmt(q.em)}.`) : null,
+      h("label", { for: "dv-q-lote" }, "Modelo / lote ", h("span", { class: "dica" }, "(quando disponível)")), qLote,
+      h("div", { class: "grupo-radio", role: "radiogroup", "aria-labelledby": "dv-q-risco-rot" },
+        h("span", { id: "dv-q-risco-rot", class: "rot" }, "Risco à segurança"),
+        h("div", { class: "radios" }, qRiscos.map(([, l]) => l))),
+      alertaRisco,
+      h("label", { for: "dv-q-solucao" }, "Solução ao consumidor"), qSolucao,
+      h("label", { for: "dv-q-analise" }, "Observações e análise do defeito"), qAnalise,
+      h("label", { for: "dv-q-fab" }, "Tratativa com o fabricante"), qFab,
+      h("label", { for: "dv-q-acao" }, "Ação corretiva e verificação de eficácia"), qAcao);
+    const mostrarQualidade = () => mostrar(blocoQualidade, confSel.value === "defeito_funcionamento");
+    confSel.addEventListener("change", mostrarQualidade);
+    mostrarQualidade();
     // v1.20.0: uma marcação por unidade do pedido no Tiny
     // v1.20.1: só as unidades marcadas como "voltou na devolução" no quadro Produto do pedido
     const todas = d.unidades || [];
@@ -751,6 +789,7 @@
       blocoUnid,
       h("label", { for: "dv-conf" }, blocoUnid ? "Resumo da devolução" : "Como o produto voltou"), confSel,
       h("label", { for: "dv-motivo" }, "Motivo real da devolução ", h("span", { class: "dica" }, "(para os números)")), motivoReal,
+      blocoQualidade,
       h("label", { for: "dv-obs" }, "Observações"), confObs, confMsg, blocoNotaEntrada(o), blocoEstoque(o));
     // v1.27.0: um botão só no fim da aba Conferência salva conferência, custos e desfecho
     formConf.addEventListener("submit", (ev) => { ev.preventDefault(); void salvarTudo(); });
@@ -836,6 +875,12 @@
       if ((confSel.value || null) !== (d.conferencia || null)) corpo.conferencia = confSel.value || null;
       if (confObs.value !== (d.conferenciaObs || "")) corpo.conferenciaObs = confObs.value;
       if (motivoReal.value !== (d.motivoReal || "")) corpo.motivoReal = motivoReal.value;
+      // v1.33.0: só os campos da análise de qualidade que mudaram
+      const qNovo = {};
+      for (const [k, v] of [["lote", qLote.value.trim() || null], ["risco", riscoAtual()], ["solucao", qSolucao.value || null],
+        ["analise", qAnalise.value.trim() || null], ["fabricante", qFab.value || null], ["acaoCorretiva", qAcao.value.trim() || null]])
+        if (v !== (q[k] || null)) qNovo[k] = v;
+      if (Object.keys(qNovo).length) corpo.qualidade = qNovo;
       if (blocoUnid) {
         const un = Object.fromEntries(selUnid.map((sel) => [sel.dataset.chave, sel.value || null]));
         if (todas.some((u) => un[u.chave] !== undefined && (un[u.chave] || null) !== (u.estado || null))) corpo.unidades = un;
@@ -1350,6 +1395,7 @@
   $("#f-pendencia").addEventListener("change", (e) => { estado.filtro.pendencia = e.target.value; estado.filtro.pagina = 1; carregarLista(); });
   $("#f-status").addEventListener("change", (e) => { estado.filtro.status = e.target.value; estado.filtro.pagina = 1; carregarLista(); });
   $("#f-responsavel").addEventListener("change", (e) => { estado.filtro.responsavel = e.target.value; estado.filtro.pagina = 1; carregarLista(); });
+  $("#dv-qualidade").addEventListener("click", () => window.location.assign("/api/admin/qualidade.csv"));
   $("#exportar-csv").addEventListener("click", () => {
     const f = estado.filtro;
     window.location.assign("/api/admin/ocorrencias.csv?" + new URLSearchParams({ q: f.q, canal: f.canal, status: f.status, origem: f.origem, responsavel: f.responsavel, pendencia: f.pendencia }));

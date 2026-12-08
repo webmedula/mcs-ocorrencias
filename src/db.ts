@@ -420,3 +420,9 @@ if (!colunasDev120.includes("perda_origem")) {
   const cols = (db.prepare("PRAGMA table_info(devolucoes)").all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes("nf_entrada_json")) db.exec("ALTER TABLE devolucoes ADD COLUMN nf_entrada_json TEXT");
 }
+
+// v1.33.0: análise de qualidade do defeito de funcionamento (lote, risco, solução, fabricante, ação corretiva)
+{
+  const cols = (db.prepare("PRAGMA table_info(devolucoes)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("qualidade_json")) db.exec("ALTER TABLE devolucoes ADD COLUMN qualidade_json TEXT");
+}

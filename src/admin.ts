@@ -2,7 +2,7 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 import path from "node:path";
 import { z } from "zod";
-import { CANAIS, CONFERENCIAS, DESFECHOS, ESTADOS_UNIDADE, STATUS, STATUS_DEVOLUCAO, TIPOS, config, type Conferencia, type Desfecho, type Status } from "./config.js";
+import { CANAIS, CONFERENCIAS, DESFECHOS, ESTADOS_UNIDADE, RISCOS_SEGURANCA, SOLUCOES_CONSUMIDOR, TRATATIVAS_FABRICANTE, STATUS, STATUS_DEVOLUCAO, TIPOS, config, type Conferencia, type Desfecho, type Status } from "./config.js";
 import { dataLocal, gerarCsv, reais } from "./csv.js";
 import { pastaProdutos } from "./produtos.js";
 import { db } from "./db.js";
@@ -21,7 +21,7 @@ import { fazerBackup, listarBackups, pastaBackups } from "./rotinas.js";
 import { MlErro, atualizarContaAgora, procurarNoTinyAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, ligarEtiquetasDeVolta, compararFontes, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
 import multer from "multer";
 import {
-  MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, estadosDe, estoqueDe, listarDevolucoes, unidadesDoPedido, unidadesParaEstoque,
+  MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, estadosDe, estoqueDe, listarDevolucoes, relatorioQualidade, unidadesDoPedido, unidadesParaEstoque,
 } from "./devolucoes.js";
 import { idProdutoPorSku, lancarEntradaEstoque } from "./tiny.js";
 import { criarNotaDevolucao } from "./nf-devolucao.js";
@@ -757,6 +757,24 @@ admin.get("/devolucoes", (req, res) => {
   });
 });
 
+// v1.33.0: relatório de qualidade (defeitos de funcionamento) em CSV, para o Inmetro e o fabricante. Sem valores.
+admin.get("/qualidade.csv", soPessoas, (req, res) => {
+  const linhas = relatorioQualidade();
+  const csv = gerarCsv(
+    ["Protocolo", "Pedido", "Aberta em", "Recebida em", "Produto", "SKU", "Como voltou", "Motivo real", "Modelo / lote", "Risco à segurança",
+      "Solução ao consumidor", "Observações e análise do defeito", "Tratativa com o fabricante", "Ação corretiva e verificação de eficácia",
+      "Observações da conferência", "Conferido por", "Conferido em", "Análise atualizada por", "Análise atualizada em"],
+    linhas.map((l) => [
+      l.protocolo, l.pedido, dataLocal(l.abertaEm), dataLocal(l.recebidaEm), l.produto, l.sku, l.conferencia, l.motivoReal, l.lote, l.risco,
+      l.solucao, l.analise, l.fabricante, l.acaoCorretiva, l.observacoes, l.conferidaPor, dataLocal(l.conferidaEm), l.atualizadaPor, dataLocal(l.atualizadaEm),
+    ]),
+  );
+  registrar("lista_exportada", { usuarioId: (req.ator as { id: number }).id, detalhe: `relatório de qualidade: ${linhas.length} caso(s)`, req });
+  const hoje = new Date().toISOString().slice(0, 10);
+  res.setHeader("Content-Disposition", `attachment; filename="qualidade-${hoje}.csv"`);
+  res.type("text/csv; charset=utf-8").send(csv);
+});
+
 admin.get("/ocorrencias/:protocolo/devolucao", (req, res) => {
   const o = oc(req.params.protocolo);
   if (!o) return res.status(404).json({ erro: "Ocorrência não encontrada." });
@@ -767,6 +785,7 @@ admin.get("/ocorrencias/:protocolo/devolucao", (req, res) => {
 
 const valor = z.number({ invalid_type_error: "Valor inválido." }).min(0, "O valor não pode ser negativo.").max(1_000_000, "Valor alto demais.").nullable().optional();
 const conferenciaKeys = Object.keys(CONFERENCIAS) as [Conferencia, ...Conferencia[]];
+const chaves = <T extends Record<string, string>>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 
 // Conferência do produto, motivo real e custos: só pessoas
 admin.patch("/ocorrencias/:protocolo/devolucao", soPessoas, async (req, res) => {
@@ -775,6 +794,14 @@ admin.patch("/ocorrencias/:protocolo/devolucao", soPessoas, async (req, res) => 
       conferencia: z.enum(conferenciaKeys, { errorMap: () => ({ message: "Conferência inválida." }) }).nullable().optional(),
       conferenciaObs: z.string().trim().max(1000).nullable().optional(),
       motivoReal: z.string().trim().max(200).nullable().optional(),
+      qualidade: z.object({
+        lote: z.string().trim().max(120).nullable().optional(),
+        risco: z.enum(chaves(RISCOS_SEGURANCA), { errorMap: () => ({ message: "Risco à segurança inválido." }) }).nullable().optional(),
+        solucao: z.enum(chaves(SOLUCOES_CONSUMIDOR), { errorMap: () => ({ message: "Solução ao consumidor inválida." }) }).nullable().optional(),
+        analise: z.string().trim().max(3000).nullable().optional(),
+        fabricante: z.enum(chaves(TRATATIVAS_FABRICANTE), { errorMap: () => ({ message: "Tratativa com o fabricante inválida." }) }).nullable().optional(),
+        acaoCorretiva: z.string().trim().max(3000).nullable().optional(),
+      }).strict().optional(),
       frete: valor, perda: valor, outros: valor, reembolso: valor, recuperado: valor,
       contestacaoResultado: z.enum(["ganha", "perdida"]).nullable().optional(),
       unidades: z.record(z.string().max(80), z.enum(Object.keys(ESTADOS_UNIDADE) as [keyof typeof ESTADOS_UNIDADE, ...(keyof typeof ESTADOS_UNIDADE)[]]).nullable())

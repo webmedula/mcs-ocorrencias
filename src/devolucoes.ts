@@ -1,4 +1,4 @@
-import { CONFERENCIAS, DESFECHOS, ESTADOS_UNIDADE, STATUS_DEVOLUCAO, UNIDADE_COM_PERDA, config, type Conferencia, type EstadoUnidade, type StatusDevolucao } from "./config.js";
+import { CONFERENCIAS, DESFECHOS, RISCOS_SEGURANCA, SOLUCOES_CONSUMIDOR, TRATATIVAS_FABRICANTE, ESTADOS_UNIDADE, STATUS_DEVOLUCAO, UNIDADE_COM_PERDA, config, type Conferencia, type EstadoUnidade, type StatusDevolucao } from "./config.js";
 import { db } from "./db.js";
 import { MlErro, ml } from "./ml-api.js";
 import { esc } from "./notify.js";
@@ -400,6 +400,70 @@ export function unidadesParaEstoque(unidades: Unidade[], estados: Record<string,
   return boas.filter((u) => !lancado[u.chave]);
 }
 
+// ---------- v1.33.0: análise de qualidade (defeito de funcionamento) ----------
+export interface Qualidade {
+  lote?: string | null;
+  risco?: keyof typeof RISCOS_SEGURANCA | null;
+  solucao?: keyof typeof SOLUCOES_CONSUMIDOR | null;
+  analise?: string | null;
+  fabricante?: keyof typeof TRATATIVAS_FABRICANTE | null;
+  acaoCorretiva?: string | null;
+}
+const CAMPOS_QUALIDADE = ["lote", "risco", "solucao", "analise", "fabricante", "acaoCorretiva"] as const;
+
+export function qualidadeDe(json: string | null | undefined): (Qualidade & { por?: string; em?: string }) | null {
+  if (!json) return null;
+  try { const v = JSON.parse(json); return v && typeof v === "object" ? v : null; } catch { return null; }
+}
+
+/** Junta o que mudou com o que já estava; devolve o JSON (ou null se ficou vazio) e as notas para o histórico. */
+export function mesclarQualidade(antes: string | null | undefined, novo: Qualidade, autor: string): { json: string | null; notas: string[] } {
+  const atual: Record<string, unknown> = { ...(qualidadeDe(antes) ?? {}) };
+  const notas: string[] = [];
+  for (const k of CAMPOS_QUALIDADE) {
+    if (novo[k] === undefined) continue;
+    const v = typeof novo[k] === "string" ? (novo[k] as string).trim() || null : novo[k] ?? null;
+    if ((atual[k] ?? null) === v) continue;
+    if (v == null) delete atual[k]; else atual[k] = v;
+    if (k === "risco") notas.push(v ? `Risco à segurança: ${RISCOS_SEGURANCA[v as keyof typeof RISCOS_SEGURANCA]}.` : "Risco à segurança removido.");
+    else if (k === "solucao") notas.push(v ? `Solução ao consumidor: ${SOLUCOES_CONSUMIDOR[v as keyof typeof SOLUCOES_CONSUMIDOR]}.` : "Solução ao consumidor removida.");
+    else if (k === "fabricante") notas.push(v ? `Tratativa com o fabricante: ${TRATATIVAS_FABRICANTE[v as keyof typeof TRATATIVAS_FABRICANTE]}.` : "Tratativa com o fabricante removida.");
+    else if (k === "lote") notas.push(v ? `Modelo / lote: ${v}.` : "Modelo / lote removido.");
+    else notas.push(k === "analise" ? "Análise do defeito atualizada." : "Ação corretiva atualizada.");
+  }
+  if (!notas.length) return { json: antes ?? null, notas };
+  const preenchido = CAMPOS_QUALIDADE.some((k) => atual[k] != null);
+  if (!preenchido) return { json: null, notas };
+  atual.por = autor;
+  atual.em = new Date().toISOString().slice(0, 19).replace("T", " ");
+  return { json: JSON.stringify(atual), notas };
+}
+
+/** v1.33.0: linhas do relatório de qualidade (produtos que voltaram com defeito de funcionamento ou com análise preenchida). */
+export function relatorioQualidade(): any[] {
+  const linhas = db.prepare(
+    `SELECT o.protocolo, o.pedido, o.criado_em, o.produto_json, d.recebida_em, d.conferencia, d.conferida_por, d.conferida_em,
+            d.motivo_real, d.conferencia_obs, d.qualidade_json
+     FROM devolucoes d JOIN ocorrencias o ON o.id = d.ocorrencia_id
+     WHERE d.conferencia = 'defeito_funcionamento' OR d.qualidade_json IS NOT NULL
+     ORDER BY COALESCE(d.conferida_em, o.criado_em) DESC LIMIT 20000`,
+  ).all() as any[];
+  return linhas.map((r) => {
+    const p = produtosDe(r.produto_json)[0];
+    const q = qualidadeDe(r.qualidade_json) ?? {};
+    return {
+      protocolo: r.protocolo, pedido: r.pedido, abertaEm: r.criado_em, recebidaEm: r.recebida_em,
+      produto: p?.titulo ?? null, sku: p?.sku ?? null,
+      conferencia: r.conferencia ? CONFERENCIAS[r.conferencia as Conferencia] ?? r.conferencia : null,
+      conferidaPor: r.conferida_por, conferidaEm: r.conferida_em, motivoReal: r.motivo_real, observacoes: r.conferencia_obs,
+      lote: q.lote ?? null, risco: q.risco ? RISCOS_SEGURANCA[q.risco] : null,
+      solucao: q.solucao ? SOLUCOES_CONSUMIDOR[q.solucao] : null, analise: q.analise ?? null,
+      fabricante: q.fabricante ? TRATATIVAS_FABRICANTE[q.fabricante] : null, acaoCorretiva: q.acaoCorretiva ?? null,
+      atualizadaPor: q.por ?? null, atualizadaEm: q.em ?? null,
+    };
+  });
+}
+
 // ---------- Apresentação ----------
 export function devolucaoDa(ocId: number): any | null {
   preMarcarItens(ocId);
@@ -428,6 +492,7 @@ export function devolucaoDa(ocId: number): any | null {
     conferenciaObs: d.conferencia_obs,
     conferidaPor: d.conferida_por,
     conferidaEm: d.conferida_em,
+    qualidade: qualidadeDe(d.qualidade_json),
     unidades: unidades.map((u) => ({ ...u, estado: est[u.chave] ?? null, estoqueEm: lancado[u.chave]?.em ?? null })),
     // v1.29.0: itens pré-marcados pelo ML e entrada no estoque do Tiny
     preMarcado: d.pre_marcado ?? null,
@@ -459,6 +524,8 @@ export interface EdicaoDevolucao {
   conferencia?: Conferencia | null;
   conferenciaObs?: string | null;
   motivoReal?: string | null;
+  /** v1.33.0: análise de qualidade do defeito de funcionamento; só os campos enviados mudam */
+  qualidade?: Qualidade;
   frete?: number | null;
   perda?: number | null;
   outros?: number | null;
@@ -487,6 +554,10 @@ export function atualizarDevolucao(ocId: number, e: EdicaoDevolucao, autor: stri
   }
   if (mudou("conferenciaObs")) { sets.push("conferencia_obs = ?"); args.push(e.conferenciaObs?.trim() || null); }
   if (mudou("motivoReal") && (e.motivoReal?.trim() || null) !== (d.motivo_real ?? null)) { sets.push("motivo_real = ?"); args.push(e.motivoReal?.trim() || null); notas.push(e.motivoReal?.trim() ? `Motivo real da devolução: ${e.motivoReal.trim()}.` : "Motivo real removido."); }
+  if (mudou("qualidade")) {
+    const q = mesclarQualidade(d.qualidade_json, e.qualidade ?? {}, autor);
+    if (q.notas.length) { sets.push("qualidade_json = ?"); args.push(q.json); notas.push(...q.notas); }
+  }
   if (mudou("frete")) { sets.push("frete_centavos = ?", "frete_origem = ?"); args.push(cent(e.frete ?? null), e.frete == null ? null : "manual"); }
   // O valor digitado vale mais que o calculado pelas unidades; salvar o mesmo valor de antes não muda a origem
   if (mudou("perda") && cent(e.perda ?? null) !== d.perda_centavos) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.33.0 — 2026-12-08
+
+- **Análise de qualidade na conferência da devolução** (para a certificação no Inmetro). Nova opção "Voltou com defeito de funcionamento" em "Como o produto voltou". Ao escolher, abre o quadro **Análise de qualidade** com: modelo / lote, risco à segurança (Sim / Não / Em análise), solução ao consumidor, observações e análise do defeito, tratativa com o fabricante e ação corretiva e verificação de eficácia. Salva no mesmo botão "Salvar" da aba Conferência; cada mudança vai para o histórico do caso, com quem fez e quando. Risco "Sim" mostra um aviso vermelho para separar o produto.
+- **Relatório de qualidade em CSV** (botão na aba Devoluções, rota `GET /api/admin/qualidade.csv`): todos os casos com defeito de funcionamento ou com análise preenchida, com produto, SKU, lote, risco, solução, análise, fabricante e ação corretiva. Sem valores em R$, então o perfil Atendimento também pode baixar.
+- O defeito de funcionamento conta como produto que voltou com problema na conta da venda (como "Voltou danificado"). Coluna nova `devolucoes.qualidade_json` (criada sozinha ao subir).
+
 ## v1.32.1 — 2026-12-06
 
 - **Botão "Perguntar à IA" funcionando na Central.** A política de segurança (CSP) do painel bloqueava o estilo que o menu criava por script, e o painel do chat não abria ao clicar. O visual do botão e do chat passou para o `mcs-tema.css` (`mcs-menu.js` v2.1.1).
