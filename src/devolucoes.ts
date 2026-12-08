@@ -734,9 +734,9 @@ export function listarDevolucoes(filtro: { status?: string; desfecho?: string; q
     const like = `%${q.replace(/[%_\\]/g, (c) => "\\" + c)}%`;
     // v1.17.0: também pelos códigos do ML da etiqueta (envio da devolução, devolução, reclamação, envio de ida)
     where.push(`(o.protocolo LIKE ? ESCAPE '\\' OR o.pedido LIKE ? ESCAPE '\\' OR o.nome LIKE ? ESCAPE '\\' OR COALESCE(d.rastreio, d.codigo_volta) LIKE ? ESCAPE '\\'
-      OR d.envio_id = ? OR d.return_id = ? OR o.ml_claim_id = ?
+      OR o.produto_json LIKE ? ESCAPE '\\' OR d.envio_id = ? OR d.return_id = ? OR o.ml_claim_id = ?
       OR o.id IN (SELECT ocorrencia_id FROM conta_venda WHERE envio_ida_id = ? OR carrinho = ?))`);
-    args.push(like, like, like, like, q, q, q, q, q);
+    args.push(like, like, like, like, like, q, q, q, q, q); // v1.35.0: também pelo nome ou SKU do produto
   } else if (filtro.filaDe != null) {
     // v1.11.0: perfil Atendimento vê só a própria fila (as outras pela busca)
     where.push("o.responsavel_id = ?"); args.push(filtro.filaDe);

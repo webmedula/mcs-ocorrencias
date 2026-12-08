@@ -20,6 +20,7 @@
       <nav id="menu" class="menu oculto" aria-label="Painel">
         <button type="button" class="aba ativa so-gerente" data-aba="ocorrencias">Ocorrências</button>
         <button type="button" class="aba" data-aba="devolucoes">Devoluções</button>
+        <button type="button" class="aba" data-aba="produtos">Dossiê do produto</button>
         <button type="button" class="aba oculto" data-aba="equipe" id="aba-equipe">Equipe</button>
         <button type="button" class="aba so-gerente" data-aba="numeros">Números</button>
         <button type="button" class="aba" data-aba="conta">Minha conta</button>
@@ -81,7 +82,7 @@
           <div class="vistas so-gerente" id="vistas" role="tablist" aria-label="Quais casos mostrar"></div>
           <div class="filtros">
             <label class="so-leitor" for="f-busca">Buscar</label>
-            <input type="search" id="f-busca" placeholder="Buscar protocolo, pedido, comprador, e-mail ou rastreio" autocomplete="off">
+            <input type="search" id="f-busca" placeholder="Buscar protocolo, pedido, comprador, e-mail, rastreio ou produto" autocomplete="off">
             <label class="so-leitor so-gerente" for="f-canal">Canal</label>
             <select id="f-canal" class="so-gerente"><option value="">Todos os canais</option></select>
             <label class="so-leitor" for="f-origem">Origem</label>
@@ -128,7 +129,7 @@
         <div class="vistas so-gerente" id="dv-vistas" role="tablist" aria-label="Quais devoluções mostrar"></div>
         <div class="filtros">
           <label class="so-leitor" for="dv-busca">Buscar</label>
-          <input type="search" id="dv-busca" placeholder="Buscar protocolo, pedido, comprador ou rastreio" autocomplete="off">
+          <input type="search" id="dv-busca" placeholder="Buscar protocolo, pedido, comprador, rastreio ou produto" autocomplete="off">
           <label class="so-leitor" for="dv-status">Status</label>
           <select id="dv-status"><option value="">Todos os status</option></select>
           <button type="button" class="sec mini" id="dv-qualidade" title="Baixa os produtos que voltaram com defeito de funcionamento, com a análise de qualidade (abre no Excel)">Relatório de qualidade</button>
@@ -149,6 +150,21 @@
       </section>
       <!-- v1.22.1: o quadro do caso (o mesmo da aba Ocorrências) vem para cá quando esta aba está aberta -->
       </div>
+    </section>
+
+    <!-- v1.35.0: Dossiê do produto (reclamações e devoluções de um item, com análise, fotos e arquivos) -->
+    <section id="v-produtos" class="oculto">
+      <div class="nao-imprimir">
+        <h1 class="menor">Dossiê do produto</h1>
+        <p class="aviso">Todas as reclamações e devoluções de um item, com a análise de qualidade, as fotos e os arquivos de cada caso. Sem dados do cliente: pode mandar ao Inmetro ou ao fabricante.</p>
+        <div class="filtros">
+          <label class="so-leitor" for="pd-busca">Buscar produto</label>
+          <input type="search" id="pd-busca" placeholder="Nome do produto ou SKU" autocomplete="off">
+        </div>
+        <ul id="pd-lista" class="pd-lista"></ul>
+        <p id="pd-vazio" class="vazio oculto">Nenhum produto encontrado.</p>
+      </div>
+      <div id="pd-dossie" class="oculto"></div>
     </section>
 
     <!-- Equipe (gerente) -->

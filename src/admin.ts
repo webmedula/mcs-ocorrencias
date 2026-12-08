@@ -20,6 +20,7 @@ import { anonimizar, excluir, exportarDados } from "./lgpd.js";
 import { fazerBackup, listarBackups, pastaBackups } from "./rotinas.js";
 import { MlErro, atualizarContaAgora, procurarNoTinyAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, ligarEtiquetasDeVolta, compararFontes, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
 import multer from "multer";
+import { arquivosDoDossie, buscarProdutos, gerarZip, montarDossie } from "./dossie.js";
 import {
   MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, estadosDe, estoqueDe, listarDevolucoes, relatorioQualidade, anexosQualidade, qualidadeProtegidaAte, registrarHistoricoQualidade, unidadesDoPedido, unidadesParaEstoque,
 } from "./devolucoes.js";
@@ -206,8 +207,8 @@ function filtroLista(query: express.Request["query"], ator: Ator) {
     // v1.11.0: também pelo rastreio da devolução; v1.17.0: e pelos códigos do ML que vêm na etiqueta do pacote
     // (envio da devolução, envio de ida, devolução e reclamação)
     where.push(`(protocolo LIKE ? ESCAPE '\\' OR pedido LIKE ? ESCAPE '\\' OR nome LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\'
-      OR ml_claim_id = ? OR id IN (${BUSCA_CODIGOS_ML}))`);
-    args.push(like, like, like, like, q, like, q, q, q, q);
+      OR produto_json LIKE ? ESCAPE '\\' OR ml_claim_id = ? OR id IN (${BUSCA_CODIGOS_ML}))`);
+    args.push(like, like, like, like, like, q, like, q, q, q, q); // v1.35.0: também pelo nome ou SKU do produto
   } else if (ehEquipe(ator)) {
     // v1.11.0: o perfil Atendimento vê a própria fila; as outras ocorrências só aparecem pela busca
     where.push("responsavel_id = ?"); args.push((ator as { id: number }).id);
@@ -773,6 +774,35 @@ admin.get("/qualidade.csv", soPessoas, (req, res) => {
   const hoje = new Date().toISOString().slice(0, 10);
   res.setHeader("Content-Disposition", `attachment; filename="qualidade-${hoje}.csv"`);
   res.type("text/csv; charset=utf-8").send(csv);
+});
+
+// v1.35.0: dossiê do produto (todas as reclamações e devoluções de um item, com análise, fotos e arquivos). Sem dado do cliente.
+admin.get("/produtos/busca", soPessoas, (req, res) => {
+  res.json({ produtos: buscarProdutos(String(req.query.q ?? "").slice(0, 80)) });
+});
+admin.get("/dossie", soPessoas, (req, res) => {
+  const d = montarDossie(String(req.query.chave ?? "").slice(0, 300));
+  if (!d) return res.status(404).json({ erro: "Produto não encontrado." });
+  res.json(d);
+});
+admin.get("/dossie.zip", soPessoas, (req, res) => {
+  const d = montarDossie(String(req.query.chave ?? "").slice(0, 300));
+  if (!d) return res.status(404).json({ erro: "Produto não encontrado." });
+  const resumo = gerarCsv(
+    ["Protocolo", "Pedido", "Aberta em", "Origem", "Canal", "Assunto", "Status", "Desfecho", "Relato", "Devolução", "Recebida em", "Como voltou", "Motivo real",
+      "Observações da conferência", "Modelo / lote", "Risco à segurança", "Solução ao consumidor", "Análise do defeito", "Tratativa com o fabricante", "Ação corretiva", "Fotos", "Arquivos da tratativa"],
+    d.casos.map((c: any) => [c.protocolo, c.pedido, dataLocal(c.abertaEm), c.origem, c.canal, c.assunto, c.status, c.desfecho, c.relato,
+      c.devolucao?.status, dataLocal(c.devolucao?.recebidaEm), c.devolucao?.comoVoltou, c.devolucao?.motivoReal, c.devolucao?.observacoes,
+      c.qualidade?.lote, c.qualidade?.risco, c.qualidade?.solucao, c.qualidade?.analise, c.qualidade?.fabricante, c.qualidade?.acaoCorretiva,
+      c.fotos.length, c.arquivos.map((a: any) => a.original).join(" | ")]),
+  );
+  const hist = gerarCsv(["Protocolo", "Quando", "Quem", "O que mudou"],
+    d.casos.flatMap((c: any) => c.historico.map((h: any) => [c.protocolo, dataLocal(h.em), h.autor, h.texto])));
+  const zip = gerarZip([{ nome: "resumo-dos-casos.csv", dados: Buffer.from(resumo, "utf8") }, { nome: "historico-de-qualidade.csv", dados: Buffer.from(hist, "utf8") }, ...arquivosDoDossie(d)]);
+  registrar("lista_exportada", { usuarioId: (req.ator as { id: number }).id, detalhe: `dossiê do produto ${d.produto.sku || d.produto.titulo}: ${d.total} caso(s)`, req });
+  const nome = String(d.produto.sku || d.produto.titulo || "produto").normalize("NFD").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "produto";
+  res.setHeader("Content-Disposition", `attachment; filename="dossie-${nome}-${new Date().toISOString().slice(0, 10)}.zip"`);
+  res.type("application/zip").send(zip);
 });
 
 // v1.34.0: histórico completo das tratativas de qualidade (cada mudança, quem e quando), para auditoria do Inmetro

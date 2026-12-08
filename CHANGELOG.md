@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.35.0 — 2026-12-08
+
+- **Dossiê do produto** (aba nova no menu): busque pelo nome ou SKU e veja todas as reclamações e devoluções daquele item, do mais novo ao mais velho, com relato, como voltou, motivo, análise de qualidade, histórico da tratativa, fotos do cliente e arquivos da tratativa. Resumo por assunto e por "como voltou" no topo. Sem dados do cliente (nome, e-mail, telefone), para mandar ao Inmetro ou ao fabricante.
+  - **Imprimir / salvar em PDF** (o menu e os botões somem na impressão).
+  - **Baixar tudo (.zip)**: `resumo-dos-casos.csv`, `historico-de-qualidade.csv` e, por caso, as fotos do cliente e os arquivos da tratativa (`GET /api/admin/dossie.zip?chave=`).
+  - O mesmo SKU em anúncios diferentes conta como um produto só; sem SKU, junta pelo título.
+  - Rotas `GET /api/admin/produtos/busca?q=` e `GET /api/admin/dossie?chave=` (pessoas logadas).
+- **Busca das listas** de Ocorrências e Devoluções também acha pelo nome ou SKU do produto.
+- Fotos de reclamações do Mercado Livre continuam só no ML (a Central não guarda); entram no dossiê as fotos enviadas pelo formulário e os arquivos da tratativa.
+
 ## v1.34.0 — 2026-12-08
 
 - **Arquivos da tratativa com o fornecedor** no quadro Análise de qualidade (exigência do Inmetro): anexe conversas, e-mails, laudos e prints (PDF, fotos, TXT, e-mail, Word, Excel, ZIP, áudio e vídeo MP4; até 15 MB cada, 10 por vez). Envia na hora, sem esperar o "Salvar". Cada arquivo mostra quem anexou e quando, baixa com o nome original e pode ser removido; anexar e remover vão para o histórico do caso. Ficam separados das fotos do cliente, numa tabela nova `qualidade_anexos`. Na anonimização (LGPD) os arquivos da tratativa ficam; na exclusão saem junto.
