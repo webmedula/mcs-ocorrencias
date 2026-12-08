@@ -312,3 +312,45 @@ body.mcs-com-lateral .marca-painel .logo { display: none; }
 body.mcs-com-lateral .titulo-painel { padding-left: 0; border-left: 0; font-size: 1.2rem; }
 body.mcs-com-lateral .topo .in.largo { justify-content: flex-start; }
 body.mcs-com-lateral #menu { margin-left: auto; }
+
+/* v1.35.0: dossiê do produto */
+.pd-lista { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.pd-item { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; background: #fff; color: var(--texto); border: 1px solid var(--borda); border-radius: 14px; padding: 10px 14px; min-height: 0; font-weight: 400; }
+.pd-item:hover { background: var(--mcs-cartao-2, #faf6f2); color: var(--texto); border-color: var(--campo); }
+.pd-item img, .pd-sem-foto { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--mcs-cartao-2, #faf6f2); flex: none; }
+.pd-nome { flex: 1; display: grid; gap: 2px; }
+.pd-nome small { color: var(--suave); }
+.pd-n { color: var(--mcs-marca, #c73e00); white-space: nowrap; }
+.pd-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.pd-cabeca { display: flex; gap: 18px; align-items: center; background: #fff; border: 1px solid var(--borda); border-top: 4px solid var(--mcs-laranja, #f55000); border-radius: 16px; padding: 16px 20px; }
+.pd-cabeca img { border-radius: 12px; object-fit: cover; }
+.pd-cabeca h1 { margin: 2px 0 4px; }
+.pd-cabeca p { margin: 0; color: var(--suave); }
+.pd-rot { text-transform: uppercase; letter-spacing: .06em; font-size: .75rem; font-weight: 700; }
+.pd-resumo { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 14px 0; padding: 12px 20px; background: #fff; border: 1px solid var(--borda); border-radius: 16px; }
+.pd-resumo h4, .pd-caso h4 { margin: 0 0 6px; font-size: .85rem; }
+.pd-resumo ul { list-style: none; margin: 0; padding: 0; font-size: .9rem; }
+.pd-caso { background: #fff; border: 1px solid var(--borda); border-radius: 16px; padding: 14px 20px; margin-bottom: 12px; break-inside: avoid; }
+.pd-caso.defeito { border-left: 4px solid var(--mcs-laranja, #f55000); }
+.pd-caso header { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; border-bottom: 1px solid var(--borda); padding-bottom: 8px; margin-bottom: 8px; }
+.pd-caso header h3 { margin: 0; font-size: 1rem; }
+.pd-caso header span { color: var(--suave); font-size: .85rem; }
+.pd-caso .selo-defeito { background: var(--mcs-marca-clara, #ffede2); color: var(--mcs-marca, #c73e00); font-weight: 700; padding: 2px 10px; border-radius: 99px; font-size: .78rem; }
+.pd-caso dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: .9rem; }
+.pd-caso dt { color: var(--suave); }
+.pd-caso dd { margin: 0; white-space: pre-wrap; }
+.pd-fotos, .pd-arqs { margin-top: 10px; }
+.pd-caso .fotos-p img { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; }
+.pd-arqs ul { margin: 6px 0 0; padding-left: 18px; font-size: .88rem; }
+.pd-hist { margin-top: 10px; font-size: .85rem; }
+.pd-hist summary { cursor: pointer; font-weight: 700; }
+.pd-hist ol { margin: 6px 0 0; padding-left: 18px; }
+.pd-hist small { color: var(--suave); }
+@media (max-width: 640px) { .pd-caso dl { grid-template-columns: 1fr; } .pd-caso dt { margin-top: 4px; } .pd-cabeca { flex-direction: column; align-items: flex-start; } }
+@media print {
+  body.mcs-com-lateral { padding-left: 0; }
+  header.topo, .nao-imprimir, #menu, .rodape, footer { display: none !important; }
+  .pd-caso, .pd-cabeca, .pd-resumo { border-color: #ccc; }
+  .pd-hist { display: block; }
+  .pd-hist > ol { display: block; }
+}

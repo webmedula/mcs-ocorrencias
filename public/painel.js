@@ -59,7 +59,7 @@
   function mostrarLogin() {
     estado.eu = null;
     mostrar($("#menu"), false);
-    for (const v of ["ocorrencias", "devolucoes", "equipe", "numeros", "conta", "esqueci", "redefinir"]) mostrar($("#v-" + v), false);
+    for (const v of ["ocorrencias", "devolucoes", "produtos", "equipe", "numeros", "conta", "esqueci", "redefinir"]) mostrar($("#v-" + v), false);
     mostrar($("#v-login"), true);
     $("#l-senha").value = "";
     $("#l-email").focus();
@@ -105,12 +105,79 @@
     estado.aba = nome;
     if (nome === "devolucoes" || nome === "ocorrencias") posicionarDetalhe(nome);
     for (const b of document.querySelectorAll(".aba")) b.classList.toggle("ativa", b.dataset.aba === nome);
-    for (const v of ["ocorrencias", "devolucoes", "equipe", "numeros", "conta", "esqueci", "redefinir"]) mostrar($("#v-" + v), v === nome);
+    for (const v of ["ocorrencias", "devolucoes", "produtos", "equipe", "numeros", "conta", "esqueci", "redefinir"]) mostrar($("#v-" + v), v === nome);
+    if (nome === "produtos") carregarProdutos();
     if (nome === "ocorrencias") { carregarLista().then(() => abrirDoHash()); }
     if (nome === "devolucoes") { carregarDevolucoes(); setTimeout(() => $("#bp-codigo")?.focus(), 0); }
     if (nome === "equipe") carregarEquipe();
     if (nome === "numeros") carregarNumeros();
     if (nome === "conta") api("GET", "/me").then((r) => { if (r.ok) $("#c-avisos").checked = Boolean(r.json.avisarEmail); });
+  }
+
+  // ---------- v1.35.0: dossiê do produto ----------
+  let pdTimer = null;
+  async function carregarProdutos() {
+    const q = $("#pd-busca").value.trim();
+    const r = await api("GET", "/produtos/busca?" + new URLSearchParams({ q }));
+    if (!r.ok) return;
+    const lista = $("#pd-lista");
+    lista.replaceChildren(...r.json.produtos.map((p) => {
+      const b = h("button", { type: "button", class: "pd-item" },
+        p.foto ? h("img", { src: "/api/admin/produto-img/" + p.foto, alt: "", width: "48", height: "48", loading: "lazy" }) : h("span", { class: "pd-sem-foto", "aria-hidden": "true" }),
+        h("span", { class: "pd-nome" }, h("strong", {}, p.titulo || p.sku || "Produto"), h("small", {}, (p.sku ? `SKU ${p.sku} · ` : "") + `último caso em ${fmt(p.ultimo).slice(0, 10)}`)),
+        h("b", { class: "pd-n" }, `${p.casos} caso${p.casos === 1 ? "" : "s"}`));
+      b.addEventListener("click", () => abrirDossie(p.chave));
+      return h("li", {}, b);
+    }));
+    mostrar($("#pd-vazio"), r.json.produtos.length === 0);
+  }
+  $("#pd-busca").addEventListener("input", () => { clearTimeout(pdTimer); pdTimer = setTimeout(carregarProdutos, 300); });
+
+  async function abrirDossie(chave) {
+    const r = await api("GET", "/dossie?" + new URLSearchParams({ chave }));
+    if (!r.ok) return;
+    const d = r.json;
+    const box = $("#pd-dossie");
+    const voltar = h("button", { type: "button", class: "sec mini" }, "← Voltar à lista");
+    voltar.addEventListener("click", () => { mostrar(box, false); mostrar($("#v-produtos .nao-imprimir"), true); });
+    const imprimir = h("button", { type: "button", class: "sec mini" }, "Imprimir / salvar em PDF");
+    imprimir.addEventListener("click", () => { for (const x of box.querySelectorAll("details")) x.open = true; window.print(); });
+    const zip = h("a", { class: "botao-link", href: "/api/admin/dossie.zip?" + new URLSearchParams({ chave }) }, "Baixar tudo (.zip)");
+    const linhasCont = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => h("li", {}, `${k}: `, h("b", {}, String(v))));
+    const campo = (rot, v) => (v ? [h("dt", {}, rot), h("dd", {}, v)] : null);
+    const caso = (c) => h("article", { class: "pd-caso" + (c.devolucao?.defeitoFuncionamento ? " defeito" : "") },
+      h("header", {}, h("h3", {}, c.protocolo), h("span", {}, `${fmt(c.abertaEm)} · ${c.origem} · ${c.canal}`),
+        c.devolucao?.defeitoFuncionamento ? h("span", { class: "selo-defeito" }, "Defeito de funcionamento") : null),
+      h("dl", {},
+        campo("Pedido", c.pedido), campo("Assunto", c.assunto), campo("Status", c.status), campo("Desfecho", c.desfecho),
+        campo("Relato", c.relato),
+        c.devolucao ? [campo("Devolução", c.devolucao.status), campo("Recebida em", c.devolucao.recebidaEm ? fmt(c.devolucao.recebidaEm) : null),
+          campo("Como voltou", c.devolucao.comoVoltou), campo("Motivo real", c.devolucao.motivoReal), campo("Observações", c.devolucao.observacoes),
+          campo("Conferido por", c.devolucao.conferidaPor ? `${c.devolucao.conferidaPor} em ${fmt(c.devolucao.conferidaEm)}` : null)] : null,
+        c.qualidade ? [campo("Modelo / lote", c.qualidade.lote), campo("Risco à segurança", c.qualidade.risco), campo("Solução ao consumidor", c.qualidade.solucao),
+          campo("Análise do defeito", c.qualidade.analise), campo("Tratativa com o fabricante", c.qualidade.fabricante), campo("Ação corretiva", c.qualidade.acaoCorretiva)] : null),
+      c.fotos.length ? h("div", { class: "pd-fotos" }, h("h4", {}, `Fotos do cliente (${c.fotos.length})`),
+        h("div", { class: "fotos-p" }, c.fotos.map((f) => h("a", { href: `/api/admin/anexos/${f.id}`, target: "_blank", rel: "noopener" },
+          h("img", { src: `/api/admin/anexos/${f.id}`, alt: `Foto do cliente: ${f.original}`, loading: "lazy", width: "120", height: "120" }))))) : null,
+      c.arquivos.length ? h("div", { class: "pd-arqs" }, h("h4", {}, `Arquivos da tratativa (${c.arquivos.length})`),
+        h("div", { class: "fotos-p" }, c.arquivos.filter((a) => /^image\//.test(a.mime)).map((a) => h("a", { href: `/api/admin/qualidade/anexos/${a.id}`, target: "_blank", rel: "noopener" },
+          h("img", { src: `/api/admin/qualidade/anexos/${a.id}`, alt: a.original, loading: "lazy", width: "120", height: "120" })))),
+        h("ul", {}, c.arquivos.map((a) => h("li", {}, h("a", { href: `/api/admin/qualidade/anexos/${a.id}` }, a.original), h("small", {}, ` · ${a.por || "—"} · ${fmt(a.em)}`))))) : null,
+      c.historico.length ? h("details", { class: "pd-hist" }, h("summary", {}, `Histórico da tratativa (${c.historico.length})`),
+        h("ol", {}, c.historico.map((x) => h("li", {}, h("small", {}, `${fmt(x.em)} · ${x.autor || "—"}`), " ", x.texto)))) : null);
+    box.replaceChildren(
+      h("div", { class: "pd-acoes nao-imprimir" }, voltar, imprimir, zip),
+      h("div", { class: "pd-cabeca" },
+        d.produto.foto ? h("img", { src: "/api/admin/produto-img/" + d.produto.foto, alt: "", width: "96", height: "96" }) : null,
+        h("div", {}, h("p", { class: "pd-rot" }, "Dossiê do produto"), h("h1", { class: "menor" }, d.produto.titulo || d.produto.sku || "Produto"),
+          h("p", {}, (d.produto.sku ? `SKU ${d.produto.sku} · ` : "") + `${d.total} caso${d.total === 1 ? "" : "s"} · ${d.defeitosFuncionamento} com defeito de funcionamento · gerado em ${new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`))),
+      h("div", { class: "pd-resumo" },
+        h("div", {}, h("h4", {}, "Por assunto"), h("ul", {}, linhasCont(d.porAssunto))),
+        Object.keys(d.porComoVoltou).length ? h("div", {}, h("h4", {}, "Como voltou"), h("ul", {}, linhasCont(d.porComoVoltou))) : null),
+      ...d.casos.map(caso));
+    mostrar($("#v-produtos .nao-imprimir"), false);
+    mostrar(box, true);
+    window.scrollTo(0, 0);
   }
 
   // ---------- ocorrências ----------
