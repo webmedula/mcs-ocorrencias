@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.34.0 — 2026-12-08
+
+- **Arquivos da tratativa com o fornecedor** no quadro Análise de qualidade (exigência do Inmetro): anexe conversas, e-mails, laudos e prints (PDF, fotos, TXT, e-mail, Word, Excel, ZIP, áudio e vídeo MP4; até 15 MB cada, 10 por vez). Envia na hora, sem esperar o "Salvar". Cada arquivo mostra quem anexou e quando, baixa com o nome original e pode ser removido; anexar e remover vão para o histórico do caso. Ficam separados das fotos do cliente, numa tabela nova `qualidade_anexos`. Na anonimização (LGPD) os arquivos da tratativa ficam; na exclusão saem junto.
+- **Nova opção "Ação corretiva implementada"** em "Tratativa com o fabricante".
+- **Relatório de qualidade** ganha a coluna "Arquivos da tratativa" (nomes dos arquivos) e passa a trazer também casos que só têm arquivos.
+- **Histórico das tratativas guardado por pelo menos 1 ano** (exigência do Inmetro):
+  - tabela nova `qualidade_historico`, que só cresce: cada mudança da análise (com o texto inteiro da análise e da ação corretiva), cada arquivo anexado ou tirado da lista, com quem e quando. Aparece no fim do quadro ("Histórico da tratativa") e no botão novo **Histórico de qualidade** (CSV);
+  - "Remover" um arquivo só tira da lista: o arquivo continua guardado;
+  - caso com análise de qualidade não pode ser excluído antes de `QUALIDADE_RETENCAO_MESES` (padrão 24, mínimo 12) depois da última mudança. A anonimização (LGPD) continua liberada e não toca na análise, nos arquivos nem no histórico;
+  - backup diário passa a guardar também o primeiro backup de cada mês por `BACKUP_MESES` (padrão 13), além dos `BACKUP_MANTER` diários.
+- **Rota para o Gerente IA** `GET /api/admin/qualidade/casos?dias=7` (chave da IA ou gerente): casos de defeito de funcionamento conferidos no período, sem dado do cliente. O Gerente usa para avisar quem fala com o fabricante.
+
 ## v1.33.0 — 2026-12-08
 
 - **Análise de qualidade na conferência da devolução** (para a certificação no Inmetro). Nova opção "Voltou com defeito de funcionamento" em "Como o produto voltou". Ao escolher, abre o quadro **Análise de qualidade** com: modelo / lote, risco à segurança (Sim / Não / Em análise), solução ao consumidor, observações e análise do defeito, tratativa com o fabricante e ação corretiva e verificação de eficácia. Salva no mesmo botão "Salvar" da aba Conferência; cada mudança vai para o histórico do caso, com quem fez e quando. Risco "Sim" mostra um aviso vermelho para separar o produto.

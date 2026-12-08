@@ -417,9 +417,10 @@ export function qualidadeDe(json: string | null | undefined): (Qualidade & { por
 }
 
 /** Junta o que mudou com o que já estava; devolve o JSON (ou null se ficou vazio) e as notas para o histórico. */
-export function mesclarQualidade(antes: string | null | undefined, novo: Qualidade, autor: string): { json: string | null; notas: string[] } {
+export function mesclarQualidade(antes: string | null | undefined, novo: Qualidade, autor: string): { json: string | null; notas: string[]; historico: string[] } {
   const atual: Record<string, unknown> = { ...(qualidadeDe(antes) ?? {}) };
   const notas: string[] = [];
+  const historico: string[] = [];
   for (const k of CAMPOS_QUALIDADE) {
     if (novo[k] === undefined) continue;
     const v = typeof novo[k] === "string" ? (novo[k] as string).trim() || null : novo[k] ?? null;
@@ -430,36 +431,75 @@ export function mesclarQualidade(antes: string | null | undefined, novo: Qualida
     else if (k === "fabricante") notas.push(v ? `Tratativa com o fabricante: ${TRATATIVAS_FABRICANTE[v as keyof typeof TRATATIVAS_FABRICANTE]}.` : "Tratativa com o fabricante removida.");
     else if (k === "lote") notas.push(v ? `Modelo / lote: ${v}.` : "Modelo / lote removido.");
     else notas.push(k === "analise" ? "Análise do defeito atualizada." : "Ação corretiva atualizada.");
+    // no histórico de qualidade vai o texto inteiro, para ver como a tratativa evoluiu
+    if (k === "analise" || k === "acaoCorretiva")
+      historico.push(`${k === "analise" ? "Observações e análise do defeito" : "Ação corretiva e verificação de eficácia"}: ${v ?? "(apagado)"}`);
+    else historico.push(notas[notas.length - 1]);
   }
-  if (!notas.length) return { json: antes ?? null, notas };
+  if (!notas.length) return { json: antes ?? null, notas, historico };
   const preenchido = CAMPOS_QUALIDADE.some((k) => atual[k] != null);
-  if (!preenchido) return { json: null, notas };
+  if (!preenchido) return { json: null, notas, historico };
   atual.por = autor;
   atual.em = new Date().toISOString().slice(0, 19).replace("T", " ");
-  return { json: JSON.stringify(atual), notas };
+  return { json: JSON.stringify(atual), notas, historico };
+}
+
+/** v1.34.0: grava no histórico de qualidade (nunca editado nem apagado pela anonimização). */
+export function registrarHistoricoQualidade(ocId: number, textos: string[], autor: string | null): void {
+  if (!textos.length) return;
+  const p = db.prepare("SELECT protocolo FROM ocorrencias WHERE id = ?").get(ocId) as { protocolo: string } | undefined;
+  if (!p) return;
+  const ins = db.prepare("INSERT INTO qualidade_historico (ocorrencia_id, protocolo, texto, autor) VALUES (?,?,?,?)");
+  for (const t of textos) ins.run(ocId, p.protocolo, t, autor);
+}
+
+export function historicoQualidade(ocId: number): { texto: string; autor: string | null; em: string }[] {
+  return db.prepare("SELECT texto, autor, criado_em AS em FROM qualidade_historico WHERE ocorrencia_id = ? ORDER BY id").all(ocId) as any[];
+}
+
+/** v1.34.0: até quando o caso não pode ser excluído (análise de qualidade guardada pelo prazo do Inmetro). null = sem análise. */
+export function qualidadeProtegidaAte(ocId: number): string | null {
+  const r = db.prepare(
+    `SELECT MAX(x) AS ultima FROM (
+       SELECT MAX(criado_em) AS x FROM qualidade_historico WHERE ocorrencia_id = ?
+       UNION ALL SELECT MAX(enviado_em) FROM qualidade_anexos WHERE ocorrencia_id = ?
+       UNION ALL SELECT COALESCE(conferida_em, atualizado_em) FROM devolucoes WHERE ocorrencia_id = ? AND (conferencia = 'defeito_funcionamento' OR qualidade_json IS NOT NULL))`,
+  ).get(ocId, ocId, ocId) as { ultima: string | null };
+  if (!r.ultima) return null;
+  const ate = db.prepare("SELECT datetime(?, ?) AS ate").get(r.ultima, `+${config.qualidadeRetencaoMeses} months`) as { ate: string };
+  return ate.ate > (db.prepare("SELECT datetime('now') AS n").get() as { n: string }).n ? ate.ate : null;
+}
+
+/** v1.34.0: arquivos da tratativa com o fornecedor. */
+export function anexosQualidade(ocId: number): { id: number; original: string; mime: string; tamanho: number; por: string | null; em: string }[] {
+  return db.prepare("SELECT id, original, mime, tamanho, enviado_por AS por, enviado_em AS em FROM qualidade_anexos WHERE ocorrencia_id = ? AND removido_em IS NULL ORDER BY id").all(ocId) as any[];
 }
 
 /** v1.33.0: linhas do relatório de qualidade (produtos que voltaram com defeito de funcionamento ou com análise preenchida). */
-export function relatorioQualidade(): any[] {
+export function relatorioQualidade(filtro: { desdeDias?: number } = {}): any[] {
   const linhas = db.prepare(
     `SELECT o.protocolo, o.pedido, o.criado_em, o.produto_json, d.recebida_em, d.conferencia, d.conferida_por, d.conferida_em,
-            d.motivo_real, d.conferencia_obs, d.qualidade_json
+            d.motivo_real, d.conferencia_obs, d.qualidade_json,
+            (SELECT GROUP_CONCAT(a.original, ' | ') FROM qualidade_anexos a WHERE a.ocorrencia_id = o.id AND a.removido_em IS NULL) AS anexos
      FROM devolucoes d JOIN ocorrencias o ON o.id = d.ocorrencia_id
      WHERE d.conferencia = 'defeito_funcionamento' OR d.qualidade_json IS NOT NULL
+        OR EXISTS (SELECT 1 FROM qualidade_anexos a WHERE a.ocorrencia_id = o.id)
      ORDER BY COALESCE(d.conferida_em, o.criado_em) DESC LIMIT 20000`,
   ).all() as any[];
-  return linhas.map((r) => {
+  const limite = filtro.desdeDias != null ? new Date(Date.now() - filtro.desdeDias * 86400_000).toISOString().slice(0, 19).replace("T", " ") : null;
+  return linhas.filter((r) => !limite || (r.conferencia === "defeito_funcionamento" && r.conferida_em && r.conferida_em >= limite)).map((r) => {
     const p = produtosDe(r.produto_json)[0];
     const q = qualidadeDe(r.qualidade_json) ?? {};
     return {
       protocolo: r.protocolo, pedido: r.pedido, abertaEm: r.criado_em, recebidaEm: r.recebida_em,
       produto: p?.titulo ?? null, sku: p?.sku ?? null,
+      conferenciaChave: r.conferencia,
       conferencia: r.conferencia ? CONFERENCIAS[r.conferencia as Conferencia] ?? r.conferencia : null,
       conferidaPor: r.conferida_por, conferidaEm: r.conferida_em, motivoReal: r.motivo_real, observacoes: r.conferencia_obs,
       lote: q.lote ?? null, risco: q.risco ? RISCOS_SEGURANCA[q.risco] : null,
       solucao: q.solucao ? SOLUCOES_CONSUMIDOR[q.solucao] : null, analise: q.analise ?? null,
       fabricante: q.fabricante ? TRATATIVAS_FABRICANTE[q.fabricante] : null, acaoCorretiva: q.acaoCorretiva ?? null,
-      atualizadaPor: q.por ?? null, atualizadaEm: q.em ?? null,
+      atualizadaPor: q.por ?? null, atualizadaEm: q.em ?? null, anexos: r.anexos ?? null,
     };
   });
 }
@@ -493,6 +533,9 @@ export function devolucaoDa(ocId: number): any | null {
     conferidaPor: d.conferida_por,
     conferidaEm: d.conferida_em,
     qualidade: qualidadeDe(d.qualidade_json),
+    qualidadeAnexos: anexosQualidade(ocId),
+    qualidadeHistorico: historicoQualidade(ocId),
+    qualidadeGuardadaAte: qualidadeProtegidaAte(ocId),
     unidades: unidades.map((u) => ({ ...u, estado: est[u.chave] ?? null, estoqueEm: lancado[u.chave]?.em ?? null })),
     // v1.29.0: itens pré-marcados pelo ML e entrada no estoque do Tiny
     preMarcado: d.pre_marcado ?? null,
@@ -545,8 +588,11 @@ export function atualizarDevolucao(ocId: number, e: EdicaoDevolucao, autor: stri
   const cent = (v: number | null) => (v == null ? null : Math.round(v * 100));
   const mudou = (k: keyof EdicaoDevolucao) => e[k] !== undefined;
 
+  const histQ: string[] = [];
   let conferencia = d.conferencia as string | null;
   if (mudou("conferencia") && (e.conferencia ?? null) !== (d.conferencia ?? null)) {
+    if (e.conferencia === "defeito_funcionamento" || d.conferencia === "defeito_funcionamento")
+      histQ.push(e.conferencia ? `Como o produto voltou: ${CONFERENCIAS[e.conferencia as Conferencia]}.` : "Conferência removida.");
     conferencia = e.conferencia ?? null;
     sets.push("conferencia = ?", "conferida_por = ?", "conferida_em = ?");
     args.push(conferencia, conferencia ? autor : null, conferencia ? new Date().toISOString().slice(0, 19).replace("T", " ") : null);
@@ -556,7 +602,7 @@ export function atualizarDevolucao(ocId: number, e: EdicaoDevolucao, autor: stri
   if (mudou("motivoReal") && (e.motivoReal?.trim() || null) !== (d.motivo_real ?? null)) { sets.push("motivo_real = ?"); args.push(e.motivoReal?.trim() || null); notas.push(e.motivoReal?.trim() ? `Motivo real da devolução: ${e.motivoReal.trim()}.` : "Motivo real removido."); }
   if (mudou("qualidade")) {
     const q = mesclarQualidade(d.qualidade_json, e.qualidade ?? {}, autor);
-    if (q.notas.length) { sets.push("qualidade_json = ?"); args.push(q.json); notas.push(...q.notas); }
+    if (q.notas.length) { sets.push("qualidade_json = ?"); args.push(q.json); notas.push(...q.notas); histQ.push(...q.historico); }
   }
   if (mudou("frete")) { sets.push("frete_centavos = ?", "frete_origem = ?"); args.push(cent(e.frete ?? null), e.frete == null ? null : "manual"); }
   // O valor digitado vale mais que o calculado pelas unidades; salvar o mesmo valor de antes não muda a origem
@@ -605,6 +651,10 @@ export function atualizarDevolucao(ocId: number, e: EdicaoDevolucao, autor: stri
   db.transaction(() => {
     db.prepare(`UPDATE devolucoes SET ${sets.join(", ")} WHERE id = ?`).run(...args);
     for (const t of notas) db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)").run(ocId, t, autor);
+    // motivo real entra no histórico de qualidade quando o caso é de defeito de funcionamento
+    if (conferencia === "defeito_funcionamento" && mudou("motivoReal") && (e.motivoReal?.trim() || null) !== (d.motivo_real ?? null))
+      histQ.unshift(`Motivo real da devolução: ${e.motivoReal?.trim() || "(apagado)"}`);
+    registrarHistoricoQualidade(ocId, histQ, autor);
     db.prepare("UPDATE ocorrencias SET atualizado_em = datetime('now') WHERE id = ?").run(ocId);
   })();
   return devolucaoDa(ocId);

@@ -260,6 +260,19 @@ fieldset.qualidade textarea { width: 100%; }
 fieldset.qualidade .radios { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 4px; }
 fieldset.qualidade label.op-radio { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; cursor: pointer; }
 fieldset.qualidade label.op-radio input { width: 18px; height: 18px; margin: 0; accent-color: var(--mcs-laranja, #f55000); }
+fieldset.qualidade ul.arquivos-q { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; }
+fieldset.qualidade ul.arquivos-q li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 10px; background: var(--mcs-cartao, #fff); border: 1px solid var(--borda); border-radius: 10px; font-size: .875rem; }
+fieldset.qualidade ul.arquivos-q li a { font-weight: 600; word-break: break-all; }
+fieldset.qualidade ul.arquivos-q li small { color: var(--suave); }
+fieldset.qualidade ul.arquivos-q li.vazio-q { color: var(--suave); background: transparent; border-style: dashed; }
+fieldset.qualidade button.perigo-link { color: var(--mcs-erro, #b3261e); font-size: .8rem; min-height: 0; margin-left: auto; display: inline; width: auto; }
+fieldset.qualidade .enviar-q { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+fieldset.qualidade .enviar-q input[type="file"] { flex: 1; min-width: 200px; font-size: .85rem; }
+fieldset.qualidade details.hist-q { margin-top: 12px; border-top: 1px solid var(--borda); padding-top: 8px; }
+fieldset.qualidade details.hist-q summary { cursor: pointer; font-weight: 700; font-size: .875rem; }
+fieldset.qualidade details.hist-q ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: .85rem; }
+fieldset.qualidade details.hist-q li { display: grid; gap: 2px; padding-left: 10px; border-left: 2px solid var(--mcs-campo, #d9cabd); }
+fieldset.qualidade details.hist-q li small { color: var(--suave); }
 .faixa.risco-f { background: var(--mcs-erro-claro, #fdecea); color: var(--mcs-erro, #b3261e); margin-top: 8px; }
 /* v1.20.1: escolha dos itens da devolução no quadro do produto */
 .itens-tiny.escolha label.caixa { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-weight: 400; cursor: pointer; }

@@ -21,7 +21,7 @@ import { fazerBackup, listarBackups, pastaBackups } from "./rotinas.js";
 import { MlErro, atualizarContaAgora, procurarNoTinyAgora, atualizarOcorrenciaMl, importarEnvioDevolvido, envioBruto, ligarEtiquetasDeVolta, compararFontes, desconectar, enviarMensagem, financeiroBruto, sincronizar, statusConexao, urlAutorizacao } from "./ml.js";
 import multer from "multer";
 import {
-  MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, estadosDe, estoqueDe, listarDevolucoes, relatorioQualidade, unidadesDoPedido, unidadesParaEstoque,
+  MOTIVOS_CONTESTACAO, atualizarDevolucao, contestarDevolucao, devolucaoDa, estadosDe, estoqueDe, listarDevolucoes, relatorioQualidade, anexosQualidade, qualidadeProtegidaAte, registrarHistoricoQualidade, unidadesDoPedido, unidadesParaEstoque,
 } from "./devolucoes.js";
 import { idProdutoPorSku, lancarEntradaEstoque } from "./tiny.js";
 import { criarNotaDevolucao } from "./nf-devolucao.js";
@@ -763,16 +763,110 @@ admin.get("/qualidade.csv", soPessoas, (req, res) => {
   const csv = gerarCsv(
     ["Protocolo", "Pedido", "Aberta em", "Recebida em", "Produto", "SKU", "Como voltou", "Motivo real", "Modelo / lote", "Risco à segurança",
       "Solução ao consumidor", "Observações e análise do defeito", "Tratativa com o fabricante", "Ação corretiva e verificação de eficácia",
-      "Observações da conferência", "Conferido por", "Conferido em", "Análise atualizada por", "Análise atualizada em"],
+      "Observações da conferência", "Conferido por", "Conferido em", "Análise atualizada por", "Análise atualizada em", "Arquivos da tratativa"],
     linhas.map((l) => [
       l.protocolo, l.pedido, dataLocal(l.abertaEm), dataLocal(l.recebidaEm), l.produto, l.sku, l.conferencia, l.motivoReal, l.lote, l.risco,
-      l.solucao, l.analise, l.fabricante, l.acaoCorretiva, l.observacoes, l.conferidaPor, dataLocal(l.conferidaEm), l.atualizadaPor, dataLocal(l.atualizadaEm),
+      l.solucao, l.analise, l.fabricante, l.acaoCorretiva, l.observacoes, l.conferidaPor, dataLocal(l.conferidaEm), l.atualizadaPor, dataLocal(l.atualizadaEm), l.anexos,
     ]),
   );
   registrar("lista_exportada", { usuarioId: (req.ator as { id: number }).id, detalhe: `relatório de qualidade: ${linhas.length} caso(s)`, req });
   const hoje = new Date().toISOString().slice(0, 10);
   res.setHeader("Content-Disposition", `attachment; filename="qualidade-${hoje}.csv"`);
   res.type("text/csv; charset=utf-8").send(csv);
+});
+
+// v1.34.0: histórico completo das tratativas de qualidade (cada mudança, quem e quando), para auditoria do Inmetro
+admin.get("/qualidade-historico.csv", soPessoas, (req, res) => {
+  const linhas = db.prepare(
+    `SELECT h.protocolo, o.pedido, o.produto_json, h.criado_em, h.autor, h.texto
+     FROM qualidade_historico h LEFT JOIN ocorrencias o ON o.id = h.ocorrencia_id ORDER BY h.id`,
+  ).all() as any[];
+  const produto = (j: string | null) => { try { const p = JSON.parse(j ?? "[]")[0]; return p ? [p.titulo ?? "", p.sku ?? ""] : ["", ""]; } catch { return ["", ""]; } };
+  const csv = gerarCsv(["Protocolo", "Pedido", "Produto", "SKU", "Quando", "Quem", "O que mudou"],
+    linhas.map((l) => [l.protocolo, l.pedido, ...produto(l.produto_json), dataLocal(l.criado_em), l.autor, l.texto]));
+  registrar("lista_exportada", { usuarioId: (req.ator as { id: number }).id, detalhe: `histórico de qualidade: ${linhas.length} registro(s)`, req });
+  const hoje = new Date().toISOString().slice(0, 10);
+  res.setHeader("Content-Disposition", `attachment; filename="qualidade-historico-${hoje}.csv"`);
+  res.type("text/csv; charset=utf-8").send(csv);
+});
+
+// v1.34.0: casos de defeito de funcionamento conferidos nos últimos N dias, para o Gerente IA avisar quem fala com o fabricante.
+// Sem dado pessoal do cliente (nem nome, nem contato).
+admin.get("/qualidade/casos", soGerenteOuIA, (req, res) => {
+  const dias = Math.min(90, Math.max(1, Number(req.query.dias) || 7));
+  res.json({ dias, casos: relatorioQualidade({ desdeDias: dias }).map(({ observacoes: _o, ...c }) => c) });
+});
+
+// v1.34.0: arquivos da tratativa com o fornecedor (conversas, e-mails, laudos), exigidos pelo Inmetro. Só pessoas.
+// O tipo vale pela extensão do nome (o navegador manda mimetypes diferentes), e o arquivo sempre baixa como anexo.
+const TIPOS_TRATATIVA: Record<string, string> = {
+  ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
+  ".txt": "text/plain", ".eml": "message/rfc822", ".msg": "application/vnd.ms-outlook",
+  ".doc": "application/msword", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".zip": "application/zip", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".mp4": "video/mp4",
+};
+const arquivosTratativa = multer({
+  storage: multer.diskStorage({
+    destination: uploadsDir,
+    filename: (_req, file, cb) => cb(null, "q-" + crypto.randomBytes(16).toString("hex") + path.extname(file.originalname).toLowerCase()),
+  }),
+  limits: { fileSize: 15 * 1024 * 1024, files: 10, fields: 5 },
+  fileFilter: (_req, file, cb) => (path.extname(file.originalname).toLowerCase() in TIPOS_TRATATIVA ? cb(null, true) : cb(new Error("TIPO_INVALIDO"))),
+}).array("arquivos", 10);
+
+admin.post("/ocorrencias/:protocolo/qualidade/anexos", soPessoas, (req, res, next) => {
+  arquivosTratativa(req, res, (err: unknown) => {
+    if (!err) return next();
+    const msg = err instanceof multer.MulterError ? "Cada arquivo pode ter até 15 MB, no máximo 10 por vez."
+      : (err as Error)?.message === "TIPO_INVALIDO" ? "Tipo de arquivo não aceito. Use PDF, foto, print, TXT, e-mail, Word, Excel, ZIP, áudio ou vídeo MP4." : "Não foi possível ler os arquivos.";
+    res.status(400).json({ erro: msg });
+  });
+}, (req, res) => {
+  const arquivos = (req.files as Express.Multer.File[] | undefined) ?? [];
+  const apagar = () => { for (const f of arquivos) fs.rmSync(f.path, { force: true }); };
+  const o = oc(req.params.protocolo);
+  if (!o) { apagar(); return res.status(404).json({ erro: "Ocorrência não encontrada." }); }
+  if (!db.prepare("SELECT 1 FROM devolucoes WHERE ocorrencia_id = ?").get(o.id)) { apagar(); return res.status(404).json({ erro: "Esta ocorrência não tem devolução." }); }
+  if (!arquivos.length) return res.status(400).json({ erro: "Escolha pelo menos um arquivo." });
+  const autor = nomeDoAtor(req.ator!);
+  db.transaction(() => {
+    const ins = db.prepare("INSERT INTO qualidade_anexos (ocorrencia_id, arquivo, original, mime, tamanho, enviado_por) VALUES (?,?,?,?,?,?)");
+    for (const f of arquivos) {
+      const nome = Buffer.from(f.originalname, "latin1").toString("utf8").slice(0, 200);
+      ins.run(o.id, path.basename(f.path), nome, TIPOS_TRATATIVA[path.extname(f.originalname).toLowerCase()], f.size, autor);
+    }
+    const texto = `Tratativa com o fornecedor: ${arquivos.length} arquivo(s) anexado(s) (${arquivos.map((f) => Buffer.from(f.originalname, "latin1").toString("utf8")).join(", ")}).`;
+    db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)").run(o.id, texto, autor);
+    registrarHistoricoQualidade(o.id, [texto], autor);
+  })();
+  res.status(201).json(anexosQualidade(o.id));
+});
+
+admin.get("/qualidade/anexos/:id", soPessoas, (req, res) => {
+  const id = campoId.safeParse(req.params.id);
+  if (!id.success) return res.status(404).end();
+  const a = db.prepare("SELECT arquivo, original, mime FROM qualidade_anexos WHERE id = ?").get(id.data) as { arquivo: string; original: string; mime: string } | undefined;
+  if (!a) return res.status(404).end();
+  res.setHeader("Cache-Control", "private, no-store");
+  res.attachment(a.original);
+  res.type(a.mime).sendFile(path.join(uploadsDir, path.basename(a.arquivo)));
+});
+
+admin.delete("/qualidade/anexos/:id", soPessoas, (req, res) => {
+  const id = campoId.safeParse(req.params.id);
+  if (!id.success) return res.status(404).json({ erro: "Arquivo não encontrado." });
+  const a = db.prepare("SELECT ocorrencia_id, original FROM qualidade_anexos WHERE id = ? AND removido_em IS NULL").get(id.data) as { ocorrencia_id: number; original: string } | undefined;
+  if (!a) return res.status(404).json({ erro: "Arquivo não encontrado." });
+  // Só sai da lista: o arquivo continua guardado pelo prazo da qualidade (sai de vez só com a exclusão do caso)
+  const autor = nomeDoAtor(req.ator!);
+  db.transaction(() => {
+    db.prepare("UPDATE qualidade_anexos SET removido_em = datetime('now'), removido_por = ? WHERE id = ?").run(autor, id.data);
+    const texto = `Arquivo da tratativa tirado da lista: ${a.original} (continua guardado).`;
+    db.prepare("INSERT INTO eventos (ocorrencia_id, texto, publico, autor) VALUES (?,?,0,?)").run(a.ocorrencia_id, texto, autor);
+    registrarHistoricoQualidade(a.ocorrencia_id, [texto], autor);
+  })();
+  res.json(anexosQualidade(a.ocorrencia_id));
 });
 
 admin.get("/ocorrencias/:protocolo/devolucao", (req, res) => {
@@ -1327,6 +1421,9 @@ admin.post("/ocorrencias/:protocolo/excluir", soGerente, (req, res) => {
   if (!o) return res.status(404).json({ erro: "Ocorrência não encontrada." });
   const p = confirmacao.safeParse(req.body);
   if (!p.success || !confirmou(p.data.confirmar, "EXCLUIR", o.protocolo)) return res.status(400).json({ erro: "Digite EXCLUIR para confirmar." });
+  // v1.34.0: caso com análise de qualidade fica guardado pelo prazo do Inmetro (a anonimização continua liberada)
+  const guardarAte = qualidadeProtegidaAte(o.id);
+  if (guardarAte) return res.status(409).json({ erro: `Este caso tem análise de qualidade e precisa ficar guardado até ${dataLocal(guardarAte).slice(0, 10)} (registro para o Inmetro). Se for pedido do cliente (LGPD), use "Anonimizar": os dados pessoais saem e a análise fica.` });
   excluir(o.id);
   registrar("ocorrencia_excluida", { usuarioId: (req.ator as { id: number }).id, detalhe: o.protocolo, req });
   res.json({ ok: true });
