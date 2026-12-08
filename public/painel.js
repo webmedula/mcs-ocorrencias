@@ -11,7 +11,7 @@
   // v1.33.0: análise de qualidade quando o produto volta com defeito de funcionamento (registro para o Inmetro)
   const RISCO_SEG = { sim: "Sim", nao: "Não", em_analise: "Em análise" };
   const SOLUCAO_CONS = { reembolso: "Reembolso", troca: "Troca por outro produto", reparo: "Conserto / reparo", credito: "Crédito ou desconto", nenhuma: "Nenhuma (fora da garantia)", pendente: "Ainda não definida" };
-  const TRATATIVA_FAB = { nao_acionado: "Ainda não acionado", aguardando: "Aguardando retorno", reconheceu: "Fabricante reconheceu o defeito", nao_reconheceu: "Fabricante não reconheceu o defeito", resolvido: "Resolvido com o fabricante", nao_se_aplica: "Não se aplica" };
+  const TRATATIVA_FAB = { nao_acionado: "Ainda não acionado", aguardando: "Aguardando retorno", reconheceu: "Fabricante reconheceu o defeito", nao_reconheceu: "Fabricante não reconheceu o defeito", resolvido: "Resolvido com o fabricante", acao_implementada: "Ação corretiva implementada", nao_se_aplica: "Não se aplica" };
   // v1.20.0: como voltou cada unidade do pedido (itens do Tiny)
   const ESTADO_UNIDADE = { ok: "Voltou em bom estado", defeito: "Voltou com defeito ou danificada", nao_voltou: "Não voltou", nao_devolvida: "Cliente ficou com o item" };
   // Motivos de contestação do ML (SRF2..SRF7); "conf" liga com o resultado da conferência
@@ -752,6 +752,45 @@
     const atualizaRisco = () => mostrar(alertaRisco, riscoAtual() === "sim");
     for (const [r] of qRiscos) r.addEventListener("change", atualizaRisco);
     atualizaRisco();
+    // v1.34.0: arquivos da tratativa com o fornecedor (conversas, e-mails, laudos); envia na hora, sem esperar o Salvar
+    const tamanhoTxt = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB");
+    const listaArq = h("ul", { class: "arquivos-q" });
+    const msgArq = h("p", { class: "msg-ok oculto", role: "status" });
+    const avisoArq = (t) => { msgArq.textContent = t; mostrar(msgArq, Boolean(t)); };
+    const desenharArquivos = (lista) => {
+      listaArq.replaceChildren(...(lista.length ? lista.map((a) => {
+        const rem = h("button", { type: "button", class: "link perigo-link", "aria-label": `Remover ${a.original}` }, "Remover");
+        rem.addEventListener("click", async () => {
+          if (!window.confirm(`Tirar "${a.original}" da lista? O arquivo continua guardado no histórico de qualidade.`)) return;
+          const r = await api("DELETE", `/qualidade/anexos/${a.id}`);
+          if (r.ok) { desenharArquivos(r.json); avisoArq("Arquivo tirado da lista (continua guardado)."); } else avisoArq(r.json.erro || "Não foi possível remover.");
+        });
+        return h("li", {},
+          h("a", { href: `/api/admin/qualidade/anexos/${a.id}`, download: a.original }, a.original),
+          h("small", {}, ` ${tamanhoTxt(a.tamanho)} · ${a.por || "—"} · ${fmt(a.em)}`), rem);
+      }) : [h("li", { class: "vazio-q" }, "Nenhum arquivo anexado ainda.")]));
+    };
+    desenharArquivos(d.qualidadeAnexos || []);
+    const inpArq = h("input", { type: "file", id: "dv-q-arquivos", multiple: true,
+      accept: ".pdf,.jpg,.jpeg,.png,.webp,.txt,.eml,.msg,.doc,.docx,.xls,.xlsx,.zip,.mp3,.ogg,.opus,.m4a,.mp4" });
+    const btArq = h("button", { type: "button", class: "sec mini" }, "Anexar arquivos");
+    btArq.addEventListener("click", async () => {
+      if (!inpArq.files.length) { avisoArq("Escolha os arquivos primeiro."); return; }
+      btArq.disabled = true; btArq.textContent = "Enviando…"; avisoArq("");
+      const fd = new FormData();
+      for (const arq of inpArq.files) fd.append("arquivos", arq);
+      const res = await fetch(`/api/admin/ocorrencias/${encodeURIComponent(o.protocolo)}/qualidade/anexos`, {
+        method: "POST", credentials: "same-origin", headers: { "x-requested-with": "painel" }, body: fd,
+      });
+      const j = await res.json().catch(() => ({}));
+      btArq.disabled = false; btArq.textContent = "Anexar arquivos";
+      if (res.ok) { desenharArquivos(j); inpArq.value = ""; avisoArq("Arquivos anexados."); }
+      else avisoArq(j.erro || "Não foi possível anexar.");
+    });
+    const blocoArquivos = h("div", { class: "anexos-q" },
+      h("label", { for: "dv-q-arquivos" }, "Arquivos da tratativa com o fornecedor ",
+        h("span", { class: "dica" }, "(conversas, e-mails, laudos; PDF, prints, Word, Excel, ZIP, áudio; até 15 MB cada)")),
+      listaArq, h("div", { class: "enviar-q" }, inpArq, btArq), msgArq);
     const blocoQualidade = h("fieldset", { class: "qualidade" },
       h("legend", {}, "Análise de qualidade"),
       h("p", { class: "aviso" }, "Registro do defeito para o controle de qualidade (Inmetro e fabricante)."),
@@ -764,8 +803,16 @@
       h("label", { for: "dv-q-solucao" }, "Solução ao consumidor"), qSolucao,
       h("label", { for: "dv-q-analise" }, "Observações e análise do defeito"), qAnalise,
       h("label", { for: "dv-q-fab" }, "Tratativa com o fabricante"), qFab,
-      h("label", { for: "dv-q-acao" }, "Ação corretiva e verificação de eficácia"), qAcao);
-    const mostrarQualidade = () => mostrar(blocoQualidade, confSel.value === "defeito_funcionamento");
+      blocoArquivos,
+      h("label", { for: "dv-q-acao" }, "Ação corretiva e verificação de eficácia"), qAcao,
+      // v1.34.0: histórico da tratativa (só cresce; guardado pelo prazo do Inmetro)
+      (d.qualidadeHistorico || []).length
+        ? h("details", { class: "hist-q" },
+            h("summary", {}, `Histórico da tratativa (${d.qualidadeHistorico.length})`),
+            d.qualidadeGuardadaAte ? h("p", { class: "aviso" }, `Guardado pelo menos até ${fmt(d.qualidadeGuardadaAte).slice(0, 10)}: este caso não pode ser excluído antes disso.`) : null,
+            h("ol", {}, d.qualidadeHistorico.slice().reverse().map((x) => h("li", {}, h("small", {}, `${fmt(x.em)} · ${x.autor || "—"}`), h("span", {}, x.texto)))))
+        : null);
+    const mostrarQualidade = () => mostrar(blocoQualidade, confSel.value === "defeito_funcionamento" || Boolean((d.qualidadeAnexos || []).length));
     confSel.addEventListener("change", mostrarQualidade);
     mostrarQualidade();
     // v1.20.0: uma marcação por unidade do pedido no Tiny
@@ -1396,6 +1443,7 @@
   $("#f-status").addEventListener("change", (e) => { estado.filtro.status = e.target.value; estado.filtro.pagina = 1; carregarLista(); });
   $("#f-responsavel").addEventListener("change", (e) => { estado.filtro.responsavel = e.target.value; estado.filtro.pagina = 1; carregarLista(); });
   $("#dv-qualidade").addEventListener("click", () => window.location.assign("/api/admin/qualidade.csv"));
+  $("#dv-qualidade-hist").addEventListener("click", () => window.location.assign("/api/admin/qualidade-historico.csv"));
   $("#exportar-csv").addEventListener("click", () => {
     const f = estado.filtro;
     window.location.assign("/api/admin/ocorrencias.csv?" + new URLSearchParams({ q: f.q, canal: f.canal, status: f.status, origem: f.origem, responsavel: f.responsavel, pendencia: f.pendencia }));

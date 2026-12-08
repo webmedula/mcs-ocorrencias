@@ -426,3 +426,32 @@ if (!colunasDev120.includes("perda_origem")) {
   const cols = (db.prepare("PRAGMA table_info(devolucoes)").all() as { name: string }[]).map((c) => c.name);
   if (!cols.includes("qualidade_json")) db.exec("ALTER TABLE devolucoes ADD COLUMN qualidade_json TEXT");
 }
+
+// v1.34.0: arquivos da tratativa com o fornecedor (conversas, laudos), exigidos pelo Inmetro. Separados das fotos do cliente.
+db.exec(`CREATE TABLE IF NOT EXISTS qualidade_anexos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ocorrencia_id INTEGER NOT NULL REFERENCES ocorrencias(id) ON DELETE CASCADE,
+  arquivo TEXT NOT NULL,
+  original TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  tamanho INTEGER NOT NULL,
+  enviado_por TEXT,
+  enviado_em TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+db.exec("CREATE INDEX IF NOT EXISTS idx_qualidade_anexos_oc ON qualidade_anexos(ocorrencia_id)");
+{
+  // "Remover" só esconde o arquivo: ele fica guardado pelo prazo de retenção da qualidade
+  const cols = (db.prepare("PRAGMA table_info(qualidade_anexos)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("removido_em")) db.exec("ALTER TABLE qualidade_anexos ADD COLUMN removido_em TEXT");
+  if (!cols.includes("removido_por")) db.exec("ALTER TABLE qualidade_anexos ADD COLUMN removido_por TEXT");
+}
+// v1.34.0: histórico da tratativa de qualidade (só cresce; a anonimização não mexe; exclusão bloqueada no prazo)
+db.exec(`CREATE TABLE IF NOT EXISTS qualidade_historico (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ocorrencia_id INTEGER NOT NULL REFERENCES ocorrencias(id) ON DELETE CASCADE,
+  protocolo TEXT NOT NULL,
+  texto TEXT NOT NULL,
+  autor TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+db.exec("CREATE INDEX IF NOT EXISTS idx_qualidade_historico_oc ON qualidade_historico(ocorrencia_id)");

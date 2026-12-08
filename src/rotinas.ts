@@ -141,6 +141,16 @@ export function listarBackups(): { nome: string; bytes: number; criado: string }
     .sort((a, b) => b.nome.localeCompare(a.nome));
 }
 
+/** v1.34.0: mantém os N diários mais novos e o primeiro backup de cada um dos últimos M meses. Recebe os nomes do mais novo ao mais velho. */
+export function backupsParaApagar(nomes: string[], manter: number, meses: number): string[] {
+  const mes = (n: string) => n.slice("ocorrencias-".length, "ocorrencias-".length + 7);
+  const primeiros = new Map<string, string>();
+  for (const n of nomes) primeiros.set(mes(n), n); // fica o último visto = o mais velho do mês
+  const mesesGuardar = new Set([...primeiros.keys()].sort().reverse().slice(0, meses));
+  const guardar = new Set([...nomes.slice(0, manter), ...[...mesesGuardar].map((m) => primeiros.get(m)!)]);
+  return nomes.filter((n) => !guardar.has(n));
+}
+
 export async function fazerBackup(): Promise<string> {
   fs.mkdirSync(pastaBackups, { recursive: true });
   const nome = `ocorrencias-${agoraLocal().data}.db`;
@@ -148,7 +158,8 @@ export async function fazerBackup(): Promise<string> {
   const tmp = destino + ".parcial";
   await db.backup(tmp); // cópia consistente, mesmo com o banco em uso
   fs.renameSync(tmp, destino);
-  for (const b of listarBackups().slice(config.backupManter)) fs.rmSync(path.join(pastaBackups, b.nome), { force: true });
+  for (const b of backupsParaApagar(listarBackups().map((x) => x.nome), config.backupManter, config.backupMeses))
+    fs.rmSync(path.join(pastaBackups, b), { force: true });
   console.log(`[backup] ${nome} (${fs.statSync(destino).size} bytes)`);
   return nome;
 }

@@ -4,7 +4,7 @@ import path from "node:path";
 const env = process.env;
 
 export const config = {
-  version: "1.33.0",
+  version: "1.34.0",
   port: Number(env.PORT ?? 3000),
   // Identidade (exibida no front via /api/config)
   brandName: env.BRAND_NAME ?? "Sua Empresa",
@@ -18,6 +18,8 @@ export const config = {
   privacyContato: env.PRIVACY_CONTATO ?? env.SUPPORT_EMAIL ?? "",
   // 0 = não apaga sozinho. Acima de 0: anonimiza ocorrências resolvidas há mais de N meses
   retencaoMeses: Math.max(0, Number(env.RETENCAO_MESES ?? 0)),
+  // v1.34.0: análise de qualidade (Inmetro) guardada por pelo menos 12 meses depois da última mudança; nunca menos de 12
+  qualidadeRetencaoMeses: Math.max(12, Number(env.QUALIDADE_RETENCAO_MESES ?? 24) || 24),
   protocolPrefix: env.PROTOCOL_PREFIX ?? "MCS",
   // Dados
   dataDir: path.resolve(env.DATA_DIR ?? "./data"),
@@ -62,6 +64,8 @@ export const config = {
   devolucoesHoras: (env.DEVOLUCOES_HORAS ?? "9,17").split(",").filter((x) => x.trim() !== "").map((x) => Number(x.trim())).filter((h) => Number.isInteger(h) && h >= 0 && h <= 23),
   resumoHora: env.RESUMO_HORA === undefined || env.RESUMO_HORA === "" ? 8 : Number(env.RESUMO_HORA),
   backupManter: Math.max(1, Number(env.BACKUP_MANTER ?? 14)),
+  // v1.34.0: além dos diários, guarda o primeiro backup de cada mês por estes meses (histórico de qualidade: 1 ano no mínimo)
+  backupMeses: Math.max(0, Number(env.BACKUP_MESES ?? 13)),
   // Pesquisa de satisfação (v1.6.0): e-mail ao cliente N horas depois de a ocorrência ser resolvida
   // v1.16.0: e-mail ao cliente quando a ocorrência do formulário é marcada como resolvida
   avisoResolvida: (env.AVISO_RESOLVIDA ?? "true").trim().toLowerCase() !== "false",
@@ -188,6 +192,7 @@ export const TRATATIVAS_FABRICANTE = {
   reconheceu: "Fabricante reconheceu o defeito",
   nao_reconheceu: "Fabricante não reconheceu o defeito",
   resolvido: "Resolvido com o fabricante",
+  acao_implementada: "Ação corretiva implementada",
   nao_se_aplica: "Não se aplica",
 } as const;
 

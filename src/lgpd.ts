@@ -41,6 +41,10 @@ export function excluir(id: number): void {
   if (!o) return;
   db.transaction(() => {
     apagarFotos(id);
+    // v1.34.0: arquivos da tratativa com o fornecedor só saem na exclusão (na anonimização ficam, para o controle de qualidade)
+    for (const f of db.prepare("SELECT arquivo FROM qualidade_anexos WHERE ocorrencia_id = ?").all(id) as { arquivo: string }[])
+      fs.rmSync(path.join(uploadsDir, path.basename(f.arquivo)), { force: true });
+    db.prepare("DELETE FROM qualidade_anexos WHERE ocorrencia_id = ?").run(id);
     bloquearClaim(o);
     db.prepare("DELETE FROM ml_mensagens WHERE ocorrencia_id = ?").run(id);
     db.prepare("DELETE FROM alertas_prazo WHERE ocorrencia_id = ?").run(id);
